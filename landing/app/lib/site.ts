@@ -1,5 +1,5 @@
 export const CRM_URL = "https://crm.cortexflow.in";
-export const CRM_SIGNIN = CRM_URL;
+export const CRM_SIGNIN = `${CRM_URL}/login`;
 export const CRM_SIGNUP = `${CRM_URL}/signup`;
 export const CONTACT_EMAIL = "hello@cortexflow.in";
 export const SITE_NAME = "CortexFlow AI";

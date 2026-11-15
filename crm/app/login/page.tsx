@@ -14,10 +14,12 @@ function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const err = searchParams.get('error');
-    if (err === 'auth') setError('Authentication failed. Please try again.');
+    if (err === 'auth') setError('That sign-in link is invalid or has expired. Sign in, or request a new link.');
+    if (searchParams.get('reset') === 'done') setNotice('Your password was updated. Sign in with the new password.');
   }, [searchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -32,7 +34,8 @@ function LoginForm() {
         setLoading(false);
         return;
       }
-      const next = searchParams.get('next') || '/';
+      const raw = searchParams.get('next') || '/';
+      const next = raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/';
       router.push(next);
       router.refresh();
     } catch (err: unknown) {
@@ -66,12 +69,17 @@ function LoginForm() {
             </div>
           )}
 
+          {notice && (
+            <div className="mb-5 rounded-xl border border-[var(--teal)]/30 bg-[var(--teal-soft)] px-4 py-3 text-sm text-[var(--fg)]">{notice}</div>
+          )}
+
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
+              <label htmlFor="login-email" className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
                 Email
               </label>
               <input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -82,10 +90,16 @@ function LoginForm() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
-                Password
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="login-password" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
+                  Password
+                </label>
+                <Link href="/reset-password" className="text-xs font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
+                  Forgot password?
+                </Link>
+              </div>
               <input
+                id="login-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

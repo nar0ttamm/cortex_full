@@ -14,6 +14,9 @@ const PROTECTED_PREFIXES = [
   '/integrations',
   '/team',
   '/projects',
+  '/usage',
+  '/welcome',
+  '/reset-password/update',
 ];
 const AUTH_PAGES = ['/login', '/signup'];
 
@@ -65,8 +68,8 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isProtected(pathname) && !user) {
-    const login = new URL('/login', request.url);
-    login.searchParams.set('next', pathname);
+    const login = new URL(pathname.startsWith('/reset-password') ? '/reset-password' : '/login', request.url);
+    if (!pathname.startsWith('/reset-password')) login.searchParams.set('next', pathname);
     return NextResponse.redirect(login);
   }
 
