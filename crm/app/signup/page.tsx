@@ -50,8 +50,8 @@ function StepIndicator({ step }: { step: number }) {
             >
               {s < step ? '✓' : s}
             </span>
-            <span className={`text-xs ${s === step ? 'font-semibold text-[var(--fg)]' : 'text-[var(--fg-muted)]'}`}>{label}</span>
-            {s < labels.length && <span className={`h-px w-10 ${s < step ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'}`} />}
+            <span className={`text-xs ${s === step ? 'font-semibold text-[var(--fg)]' : 'hidden text-[var(--fg-muted)] sm:inline'}`}>{label}</span>
+            {s < labels.length && <span className={`h-px w-5 sm:w-10 ${s < step ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'}`} />}
           </li>
         );
       })}
@@ -306,9 +306,9 @@ export default function SignupPage() {
         <div className="mb-8 text-center">
           <div className="mb-5 flex justify-center"><BrandMark href="https://www.cortexflow.in" /></div>
           <h1 className="font-serif text-4xl leading-tight">Start with CortexFlow</h1>
-          <p className="mt-2 text-sm text-[var(--fg-muted)]">Two short steps, then you are in your CRM.</p>
+          <p className="mt-2 text-sm text-[var(--fg-muted)]">Three short steps, then you are in your CRM.</p>
         </div>
-        <div className="cf-card p-8 shadow-[var(--shadow-md)]">
+        <div className="cf-card p-5 shadow-[var(--shadow-md)] sm:p-8">
           <Suspense fallback={null}><SignupForm /></Suspense>
         </div>
       </div>

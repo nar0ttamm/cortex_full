@@ -5,7 +5,7 @@ const STEPS = [
   {
     n: "01",
     title: "Import the list",
-    desc: "Drop a CSV or connect a sheet. CortexFlow AI maps names, numbers, and project tags in seconds.",
+    desc: "Drop a CSV or connect a lead source. CortexFlow AI maps names, numbers, and project tags in seconds.",
     icon: IconBolt,
     tone: "bg-[var(--accent-soft)] text-[var(--accent)]",
     image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=720&q=70",

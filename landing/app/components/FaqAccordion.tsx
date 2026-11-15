@@ -16,7 +16,7 @@ const faqs = [
   {
     id: "03",
     q: "Can I import my existing pipeline?",
-    a: "Yes. Bulk import via CSV or connect a Google Sheet. Names, numbers, and project tags map in without re-typing.",
+    a: "Yes. Bulk import via CSV, or connect Meta Lead Ads, Google Ads, or a webhook. Names, numbers, and project tags map in without re-typing.",
   },
   {
     id: "04",

@@ -1,5 +1,5 @@
 const STAGES = [
-  { label: "Leads imported", value: 1000, width: 100, note: "CSV / Sheets / API" },
+  { label: "Leads imported", value: 1000, width: 100, note: "CSV / Meta / webhook" },
   { label: "Reached by AI", value: 820, width: 82, note: "Under 2 minutes" },
   { label: "Qualified intent", value: 340, width: 41, note: "Budget + timeline" },
   { label: "Appointments booked", value: 180, width: 18, note: "Calendar + reminders" },

@@ -3,7 +3,7 @@ import { CalendarMark, GmailMark, PhoneMark, WhatsAppMark } from "./BrandMarks";
 const CHANNELS = [
   { label: "Voice", detail: "AI outbound + inbound recap", Icon: PhoneMark },
   { label: "WhatsApp", detail: "Instant recap & reminders", Icon: WhatsAppMark },
-  { label: "Gmail & Outlook", detail: "Follow-ups that stay in thread", Icon: GmailMark },
+  { label: "Email", detail: "Follow-ups that stay in thread", Icon: GmailMark },
   { label: "Calendar", detail: "Booked before the call ends", Icon: CalendarMark },
 ];
 

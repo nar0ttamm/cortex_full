@@ -87,7 +87,7 @@ function PlanCard({
         {plan.price}
       </p>
       <p className={`text-xs font-semibold ${plan.highlighted ? "text-white/50" : "text-[var(--fg-muted)]"}`}>
-        Pricing revealed on onboarding
+        Price shown at checkout
       </p>
       <ul className="mt-6 flex-1 space-y-3">
         {plan.features.map((f) => (
