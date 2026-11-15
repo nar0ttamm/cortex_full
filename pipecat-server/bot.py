@@ -317,18 +317,36 @@ TOOLS = [
 
 # ── Backend API helpers ───────────────────────────────────────────────────────
 
+# One pooled client for the whole process: mid-call KB lookups reuse a warm
+# TLS connection instead of paying a fresh handshake on every tool call.
+_http: httpx.AsyncClient | None = None
+TOOL_TIMEOUT_S = float(os.getenv("TOOL_TIMEOUT_S", "3.5"))
+
+
+def _client() -> httpx.AsyncClient:
+    global _http
+    if _http is None or _http.is_closed:
+        _http = httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0, connect=3.0),
+            limits=httpx.Limits(max_keepalive_connections=10, keepalive_expiry=120),
+            headers={"Content-Type": "application/json", "x-voice-secret": VOICE_SECRET},
+        )
+    return _http
+
+
 async def _call_backend(path: str, payload: dict) -> dict:
+    """Voice tool call. Returns {"ok": False, ...} on timeout or error so the
+    agent can say "one moment" honestly instead of claiming nothing matched."""
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            res = await client.post(
-                f"{BACKEND_URL}/v1/calls/tools/{path}",
-                headers={"Content-Type": "application/json", "x-voice-secret": VOICE_SECRET},
-                json=payload,
-            )
-            return res.json()
+        res = await _client().post(f"{BACKEND_URL}/v1/calls/tools/{path}", json=payload, timeout=TOOL_TIMEOUT_S)
+        body = res.json() if res.headers.get("content-type", "").startswith("application/json") else {}
+        if res.status_code >= 400:
+            logger.warning(f"[bot] backend /tools/{path} HTTP {res.status_code}: {str(body)[:200]}")
+            return {"ok": False, "status": res.status_code, **(body if isinstance(body, dict) else {})}
+        return {"ok": True, **(body if isinstance(body, dict) else {})}
     except Exception as exc:
-        logger.warning(f"[bot] backend /tools/{path} failed: {exc}")
-        return {}
+        logger.warning(f"[bot] backend /tools/{path} failed: {exc!r}")
+        return {"ok": False, "error": str(exc)}
 
 
 async def notify_backend(
@@ -336,27 +354,31 @@ async def notify_backend(
     transcript: str, duration_s: int,
     summary: str, outcome: str,
     appointment_requested: bool, proposed_appointment_iso: str | None,
-) -> None:
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            res = await client.post(
-                f"{BACKEND_URL}/v1/calls/result",
-                headers={"Content-Type": "application/json", "x-voice-secret": VOICE_SECRET},
-                json={
-                    "tenant_id":               tenant_id,
-                    "lead_id":                 lead_id,
-                    "call_id":                 call_id,
-                    "transcript":              transcript,
-                    "summary":                 summary,
-                    "outcome":                 outcome,
-                    "duration_seconds":        duration_s,
-                    "appointment_requested":   appointment_requested,
-                    "proposed_appointment_iso": proposed_appointment_iso,
-                },
-            )
-        logger.info(f"[bot] notify_backend call_id={call_id} http={res.status_code}")
-    except Exception as exc:
-        logger.error(f"[bot] notify_backend failed: {exc}")
+) -> bool:
+    """Report the call result. /v1/calls/result is idempotent, so retry on
+    network errors and 5xx; give up on 4xx (bad payload will not improve)."""
+    payload = {
+        "tenant_id":                tenant_id,
+        "lead_id":                  lead_id,
+        "call_id":                  call_id,
+        "transcript":               transcript,
+        "summary":                  summary,
+        "outcome":                  outcome,
+        "duration_seconds":         duration_s,
+        "appointment_requested":    appointment_requested,
+        "proposed_appointment_iso": proposed_appointment_iso,
+    }
+    for attempt in range(1, 5):
+        try:
+            res = await _client().post(f"{BACKEND_URL}/v1/calls/result", json=payload, timeout=15)
+            logger.info(f"[bot] notify_backend call_id={call_id} attempt={attempt} http={res.status_code}")
+            if res.status_code < 500:
+                return res.status_code < 400
+        except Exception as exc:
+            logger.warning(f"[bot] notify_backend attempt {attempt} failed: {exc!r}")
+        await asyncio.sleep(min(2 ** attempt, 10))
+    logger.error(f"[bot] notify_backend gave up call_id={call_id}")
+    return False
 
 
 # ── Transcript helpers ────────────────────────────────────────────────────────
@@ -518,6 +540,15 @@ async def bot(runner_args: RunnerArguments) -> None:
         _transport_type, call_data = await parse_telephony_websocket(ws)
     except Exception as exc:
         logger.warning(f"[bot] handshake parse failed: {exc}")
+        # Without this the CRM would show the call as dialing forever.
+        if call_id != "unknown" and tenant_id and lead_id:
+            await notify_backend(
+                call_id=call_id, lead_id=lead_id, tenant_id=tenant_id,
+                transcript="", duration_s=0,
+                summary="Media stream did not start after the call was answered.",
+                outcome="technical_failure",
+                appointment_requested=False, proposed_appointment_iso=None,
+            )
         return
 
     stream_id         = call_data.get("stream_id", "")
@@ -658,6 +689,12 @@ async def bot(runner_args: RunnerArguments) -> None:
     # ── Tool handlers ──────────────────────────────────────────────────────────
 
     async def handle_search_products(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        if not project_id:
+            await result_cb(
+                "Project inventory is not available for this call. Do not guess properties; "
+                "offer that the sales team will share options on WhatsApp or a callback."
+            )
+            return
         filters = {}
         if args.get("location"):      filters["location"]         = args["location"]
         if args.get("property_type"): filters["property_type"]    = args["property_type"]
@@ -669,6 +706,12 @@ async def bot(runner_args: RunnerArguments) -> None:
             "filters":    filters,
             "query":      args.get("query", ""),
         })
+        if not result.get("ok"):
+            await result_cb(
+                "Inventory lookup is temporarily unavailable. Use the properties already in your brief, "
+                "or tell the caller the team will send exact options after the call. Do not say nothing matched."
+            )
+            return
         products = result.get("products", [])
         if not products:
             await result_cb("Is filter ke saath koi matching property nahi mili.")
@@ -684,7 +727,7 @@ async def bot(runner_args: RunnerArguments) -> None:
         await result_cb("\n".join(lines))
 
     async def handle_update_lead_memory(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
-        await _call_backend("update-lead-memory", {
+        asyncio.create_task(_call_backend("update-lead-memory", {
             "lead_id":            lead_id,
             "tenant_id":          tenant_id,
             "project_id":         project_id or None,
@@ -695,7 +738,7 @@ async def bot(runner_args: RunnerArguments) -> None:
             "interest_level":     args.get("interest_level") or None,
             "objection":          args.get("objection") or None,
             "callback_time":      args.get("callback_time") or None,
-        })
+        }))
         await result_cb("Notes saved.")
 
     async def handle_book_appointment(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):

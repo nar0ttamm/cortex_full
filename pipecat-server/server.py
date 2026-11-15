@@ -81,6 +81,23 @@ _pending_calls: dict[str, dict] = {}
 # _begin_stream against being run twice for the same call.
 _streaming_started: set[str] = set()
 
+# Short random token → call body. The stream URL carries only the token, so a
+# large call brief (products, history) never hits URL length limits.
+_stream_bodies: dict[str, dict] = {}
+
+# Telnyx hangup causes for calls that ended before the media stream began.
+_UNANSWERED_OUTCOME = {
+    "timeout": "no_answer",
+    "no_answer": "no_answer",
+    "originator_cancel": "no_answer",
+    "user_busy": "user_busy",
+    "busy": "user_busy",
+    "call_rejected": "no_answer",
+    "unallocated_number": "dial_failed",
+    "invalid_number_format": "dial_failed",
+    "destination_out_of_order": "dial_failed",
+}
+
 # Hard cap on simultaneous in-progress calls. On this VM the CPU-bound VAD /
 # turn-detection inference per call is the bottleneck — exceeding the cap
 # degrades audio for ALL active calls (cascading failure), so we refuse new
@@ -117,8 +134,9 @@ def _decode_body(encoded: str) -> dict:
 def _verify_telnyx_webhook(raw_body: bytes, signature_b64: str, timestamp: str) -> bool:
     """Verify a Telnyx webhook's Ed25519 signature over `timestamp|raw_body`."""
     if _telnyx_verify_key is None:
-        logger.warning("[server] TELNYX_PUBLIC_KEY not set — webhook signature NOT verified")
-        return True
+        # Fail closed: without the key anyone could forge call.answered events.
+        logger.error("[server] TELNYX_PUBLIC_KEY not set — webhook cannot be verified")
+        return False
     if not signature_b64 or not timestamp:
         logger.warning("[server] webhook missing signature/timestamp header")
         return False
@@ -197,13 +215,14 @@ async def _start_streaming(
         "stream_bidirectional_target_legs": "self",
     }
     url = f"https://api.telnyx.com/v2/calls/{call_control_id}/actions/streaming_start"
-    logger.info(f"[server] calling streaming_start: {url} stream_url={stream_url}")
-    async with session.post(url, headers=headers, json=data) as resp:
+    logger.info(f"[server] calling streaming_start for {call_control_id}")
+    async with session.post(url, headers=headers, json=data, timeout=aiohttp.ClientTimeout(total=8)) as resp:
         text = await resp.text()
         if resp.status not in (200, 201):
             logger.error(f"[server] streaming_start failed ({resp.status}): {text}")
-        else:
-            logger.info(f"[server] streaming_start OK for {call_control_id}")
+            return False
+        logger.info(f"[server] streaming_start OK for {call_control_id}")
+        return True
 
 
 async def _begin_stream(session: aiohttp.ClientSession, cc_id: str) -> None:
@@ -212,12 +231,51 @@ async def _begin_stream(session: aiohttp.ClientSession, cc_id: str) -> None:
         return
     _streaming_started.add(cc_id)
     body = _pending_calls.get(cc_id, {})
-    encoded = _encode_body(body) if body else ""
     ws_url = f"wss://{SERVER_DOMAIN}/ws"
-    if encoded:
-        ws_url = f"{ws_url}?body={encoded}"
-    logger.info(f"[webhook] starting stream to {ws_url}")
-    await _start_streaming(session, cc_id, ws_url)
+    if body:
+        token = uuid.uuid4().hex
+        _stream_bodies[token] = {**body, "call_control_id": cc_id}
+        ws_url = f"{ws_url}?token={token}"
+    try:
+        ok = await _start_streaming(session, cc_id, ws_url)
+    except Exception as exc:  # noqa: BLE001
+        logger.error(f"[server] streaming_start error: {exc}")
+        ok = False
+    if not ok:
+        # An answered call with no media is silence for the caller: hang up and report it.
+        await _hangup_call(session, cc_id, "media stream did not start")
+        await _report_result(session, body, "technical_failure", "Media stream did not start after answer.")
+
+
+async def _report_result(session: aiohttp.ClientSession, body: dict, outcome: str, summary: str) -> None:
+    """Tell the API how a call ended when the bot never ran (idempotent endpoint)."""
+    if not body or not body.get("call_id") or not BACKEND_URL:
+        return
+    payload = {
+        "call_id": body["call_id"],
+        "lead_id": body.get("lead_id", ""),
+        "tenant_id": body.get("tenant_id", ""),
+        "transcript": "",
+        "summary": summary,
+        "outcome": outcome,
+        "duration_seconds": 0,
+        "appointment_requested": False,
+        "proposed_appointment_iso": None,
+    }
+    for attempt in range(1, 4):
+        try:
+            async with session.post(
+                f"{BACKEND_URL}/v1/calls/result",
+                headers={"x-voice-secret": VOICE_SECRET, "Content-Type": "application/json"},
+                json=payload,
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status < 500:
+                    logger.info(f"[server] reported {outcome} for call_id={body['call_id']} http={resp.status}")
+                    return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"[server] report attempt {attempt} failed: {exc}")
+        await asyncio.sleep(2 * attempt)
 
 
 async def _hangup_call(session: aiohttp.ClientSession, cc_id: str, reason: str) -> None:
@@ -408,8 +466,14 @@ async def telnyx_webhook(request: Request) -> JSONResponse:
         logger.warning(f"[webhook] STREAMING EVENT {event_type} payload={json.dumps(payload)}")
 
     elif event_type in ("call.hangup", "call.failed"):
-        _pending_calls.pop(cc_id, None)
+        body = _pending_calls.pop(cc_id, None)
+        streamed = cc_id in _streaming_started
         _streaming_started.discard(cc_id)
+        if body and not streamed:
+            # Never answered: the bot did not run, so nothing else reports this call.
+            cause = str(payload.get("hangup_cause") or payload.get("failure_reason") or "").lower()
+            outcome = _UNANSWERED_OUTCOME.get(cause, "no_answer" if event_type == "call.hangup" else "dial_failed")
+            asyncio.create_task(_report_result(http, body, outcome, f"Call not answered ({cause or event_type})."))
         logger.info(f"[webhook] call ended ({event_type}) — cleaned up {cc_id}")
 
     return JSONResponse({"received": True})
@@ -420,6 +484,7 @@ async def telnyx_webhook(request: Request) -> JSONResponse:
 async def websocket_endpoint(
     websocket: WebSocket,
     body: str = Query(None),
+    token: str = Query(None),
 ):
     """Telnyx connects here; we hand off to the Pipecat bot."""
     global _active_calls
@@ -439,7 +504,7 @@ async def websocket_endpoint(
     _active_calls += 1
     logger.info(f"[server] WebSocket accepted (active={_active_calls}/{MAX_CONCURRENT_CALLS})")
 
-    body_data = _decode_body(body) if body else {}
+    body_data = _stream_bodies.pop(token, {}) if token else (_decode_body(body) if body else {})
     logger.info(f"[server] call_id={body_data.get('call_id')} lead={body_data.get('lead_id')}")
 
     try:
