@@ -52,7 +52,7 @@ async function applyVoiceScheduledAppointment(p, dbClient = null) {
     return { applied: false, reason: 'too_far' };
   }
 
-  const leadResult = await q('SELECT id, tenant_id, status, metadata FROM leads WHERE id = $1 AND tenant_id = $2', [
+  const leadResult = await q('SELECT id, tenant_id, name, status, metadata FROM leads WHERE id = $1 AND tenant_id = $2', [
     lead_id,
     tenant_id,
   ]);
@@ -88,20 +88,34 @@ async function applyVoiceScheduledAppointment(p, dbClient = null) {
     [newStatus, JSON.stringify(updatedMeta), lead_id, tenant_id]
   );
 
-  await q(
-    `INSERT INTO appointments (tenant_id, lead_id, project_id, scheduled_at, title, notes, status)
-     SELECT $1, $2, l.project_id, $3, $4, $5, 'scheduled'
-     FROM leads l WHERE l.id = $2 AND l.tenant_id = $1`,
+  const inserted = await q(
+    `INSERT INTO appointments (tenant_id, lead_id, project_id, scheduled_at, title, notes, status, source)
+     SELECT $1, $2, l.project_id, $3, $4, $5, 'scheduled', 'voice'
+     FROM leads l WHERE l.id = $2 AND l.tenant_id = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM appointments a WHERE a.tenant_id = $1 AND a.lead_id = $2
+           AND a.status IN ('scheduled', 'rescheduled')
+           AND a.scheduled_at BETWEEN $3::timestamptz - INTERVAL '30 minutes' AND $3::timestamptz + INTERVAL '30 minutes')
+     RETURNING id`,
     [
       tenant_id,
       lead_id,
       dt.toISOString(),
-      `Site visit — ${lead.status || 'lead'}`,
+      `Site visit — ${lead.name || 'lead'}`,
       noteLine.slice(0, 2000),
     ]
   ).catch((err) => {
     console.warn('[appointmentFromCall] appointments insert skipped:', err.message);
+    return { rows: [] };
   });
+
+  const appointmentId = inserted.rows?.[0]?.id;
+  if (appointmentId) {
+    const { loadAppointment, syncToGoogle } = require('./appointmentService');
+    loadAppointment(tenant_id, appointmentId)
+      .then((appt) => appt && syncToGoogle(tenant_id, appt))
+      .catch((err) => console.warn('[appointmentFromCall] calendar sync skipped:', err.message));
+  }
 
   return { applied: true, appointment_date: dt.toISOString() };
 }

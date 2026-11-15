@@ -30,17 +30,21 @@ async function verifyWebhookSecret(tenantId, integrationKey, req) {
     req.headers['x-webhook-signature'] ||
     req.headers['x-signature'] || '';
 
-  // Bearer token check
+  const { timingSafeEqualText } = require('../services/comms/webhookAuth');
+
+  // Bearer token or x-webhook-secret header (Zapier, Make, website forms)
   if (authHeader.startsWith('Bearer ')) {
-    const { timingSafeEqualText } = require('../services/comms/webhookAuth');
     return timingSafeEqualText(authHeader.slice(7), secret);
+  }
+  const headerSecret = req.headers['x-webhook-secret'];
+  if (typeof headerSecret === 'string' && headerSecret) {
+    return timingSafeEqualText(headerSecret, secret);
   }
 
   // HMAC SHA-256 check (Meta, GitHub style)
   if (signature.startsWith('sha256=')) {
     const rawBody = req.rawBody || JSON.stringify(req.body);
     const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
-    const { timingSafeEqualText } = require('../services/comms/webhookAuth');
     return timingSafeEqualText(signature, expected);
   }
 
@@ -62,25 +66,42 @@ async function logIntegrationEvent(tenantId, integrationKey, status, payload, le
  * Process an incoming webhook payload.
  * Called from route handler after basic validation.
  */
-async function processWebhookPayload({ tenantId, integrationKey, payload, skipSecretCheck = false }) {
-  // Normalize the lead data
+async function findExistingLead(tenantId, normalized) {
+  if (normalized.phone) {
+    const byPhone = await db.query('SELECT id FROM leads WHERE tenant_id = $1 AND phone = $2 LIMIT 1', [tenantId, normalized.phone]);
+    if (byPhone.rows[0]) return byPhone.rows[0].id;
+  }
+  if (normalized.email) {
+    const byEmail = await db.query('SELECT id FROM leads WHERE tenant_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1', [tenantId, normalized.email]);
+    if (byEmail.rows[0]) return byEmail.rows[0].id;
+  }
+  return null;
+}
+
+/**
+ * dryRun: map and validate the payload, report duplicates, and log a "test"
+ * event without creating a lead, queueing a call, or sending notifications.
+ */
+async function processWebhookPayload({ tenantId, integrationKey, payload, dryRun = false }) {
   const normalized = normalizeLead(payload, integrationKey);
 
   if (!normalized.phone && !normalized.email) {
-    await logIntegrationEvent(tenantId, integrationKey, 'rejected', payload, null, 'No phone or email in payload');
+    await logIntegrationEvent(tenantId, integrationKey, dryRun ? 'test' : 'rejected', payload, null, 'No phone or email in payload');
     return { status: 'rejected', reason: 'No phone or email field found in payload' };
   }
 
-  // Idempotency check
-  if (normalized.phone) {
-    const existing = await db.query(
-      'SELECT id FROM leads WHERE tenant_id = $1 AND phone = $2',
-      [tenantId, normalized.phone]
-    );
-    if (existing.rows.length > 0) {
-      await logIntegrationEvent(tenantId, integrationKey, 'duplicate', payload, existing.rows[0].id);
-      return { status: 'duplicate', lead_id: existing.rows[0].id };
-    }
+  const existingId = await findExistingLead(tenantId, normalized);
+  if (dryRun) {
+    await logIntegrationEvent(tenantId, integrationKey, 'test', payload, existingId);
+    return {
+      status: existingId ? 'duplicate' : 'would_create',
+      lead_id: existingId,
+      mapped: { name: normalized.name, phone: normalized.phone, email: normalized.email || null, source: normalized.source, message: normalized.message || null },
+    };
+  }
+  if (existingId) {
+    await logIntegrationEvent(tenantId, integrationKey, 'duplicate', payload, existingId);
+    return { status: 'duplicate', lead_id: existingId };
   }
 
   // Get tenant config for call delay

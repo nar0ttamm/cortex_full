@@ -16,7 +16,7 @@ const SUPPORTED_INTEGRATIONS = [
   { key: 'make', label: 'Make', type: 'webhook', icon: 'zapier' },
   { key: 'typeform', label: 'Typeform', type: 'webhook', icon: 'typeform' },
   { key: 'tally', label: 'Tally Forms', type: 'webhook', icon: 'tally' },
-  { key: 'generic', label: 'Generic Webhook', type: 'webhook', icon: 'webhook' },
+  { key: 'generic', label: 'Website form or custom webhook', type: 'webhook', icon: 'webhook' },
 ];
 
 function generateWebhookSecret() {

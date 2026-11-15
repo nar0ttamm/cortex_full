@@ -170,20 +170,28 @@ router.post('/integrations/:tenantId/:integrationKey/test', asyncHandler(async (
   if (!assertTenant(req, res)) return;
   const { tenantId, integrationKey } = req.params;
 
-  const testPayload = {
-    name: 'Test Lead',
-    phone: '9000000000',
-    email: 'test@example.com',
-    message: 'Integration test — this is a simulated lead',
-    source: integrationKey,
-    _test: true,
-  };
+  const exists = await db.query(
+    `SELECT 1 FROM integrations WHERE tenant_id = $1 AND integration_key = $2 AND status = 'active'`,
+    [tenantId, integrationKey]
+  );
+  if (!exists.rows[0]) return res.status(404).json({ error: 'Integration not found' });
+
+  // A sample payload, or the caller's own, is mapped and checked but never saved.
+  const testPayload = req.body && typeof req.body.payload === 'object' && req.body.payload
+    ? req.body.payload
+    : {
+      name: 'Sample Lead',
+      phone: '+919000000000',
+      email: 'sample.lead@example.com',
+      message: 'Integration test',
+      source: integrationKey,
+    };
 
   const result = await processWebhookPayload({
     tenantId,
     integrationKey,
     payload: testPayload,
-    skipSecretCheck: true,
+    dryRun: true,
   });
 
   return res.json({ status: 'test_complete', result });
