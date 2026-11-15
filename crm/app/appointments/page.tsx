@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, Badge, EmptyState, ErrorState, Notice, Segmented, Skeleton } from '../components/ui';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
+import { CalendarView } from './CalendarView';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -61,6 +62,7 @@ export default function AppointmentsPage() {
   const [calendarConnected, setCalendarConnected] = useState<boolean | null>(null);
   const [calendarNeedsReconnect, setCalendarNeedsReconnect] = useState(false);
   const [view, setView] = useState<View>('upcoming');
+  const [mode, setMode] = useState<'calendar' | 'list'>('calendar');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -86,6 +88,12 @@ export default function AppointmentsPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const silentReload = useCallback(() => {
+    api('/v1/appointments')
+      .then((list) => setItems([...(list.appointments || []), ...(list.legacy || [])]))
+      .catch(() => {});
+  }, []);
 
   const openNew = async () => {
     setEditing('new');
@@ -202,7 +210,12 @@ export default function AppointmentsPage() {
         <PageHeader
           title="Appointments"
           description="Site visits and meetings booked by the AI or your team."
-          actions={<button type="button" onClick={() => void openNew()} className="cf-btn-primary !px-4 !py-2 text-sm">New appointment</button>}
+          actions={
+            <>
+              <Segmented<'calendar' | 'list'> label="Appointments layout" value={mode} onChange={setMode} options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]} />
+              <button type="button" onClick={() => void openNew()} className="cf-btn-primary !px-4 !py-2 text-sm">New appointment</button>
+            </>
+          }
         />
 
         {calendarConnected === false && (
@@ -214,7 +227,7 @@ export default function AppointmentsPage() {
         {notice && <Notice tone="success">{notice}</Notice>}
         {error && <ErrorState message={error} onRetry={() => void load()} />}
 
-        <Segmented<View>
+        {mode === 'list' && <Segmented<View>
           label="Appointment view"
           value={view}
           onChange={setView}
@@ -223,7 +236,7 @@ export default function AppointmentsPage() {
             { value: 'past', label: 'Past and completed' },
             { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
           ]}
-        />
+        />}
 
         {editing && (
           <Section title={editing === 'new' ? 'New appointment' : `Reschedule · ${editing.lead_name}`}>
@@ -275,7 +288,9 @@ export default function AppointmentsPage() {
           </Section>
         )}
 
-        {loading ? (
+        {mode === 'calendar' ? (
+          loading ? <Skeleton className="h-96" /> : <CalendarView appointments={items} onRefreshAppointments={silentReload} />
+        ) : loading ? (
           <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
         ) : groups.length === 0 ? (
           <EmptyState

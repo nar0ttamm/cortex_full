@@ -44,7 +44,7 @@ export function AppShell({ children, title, actions }: Props) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--bg)]">
-      <div className={`hidden shrink-0 overflow-x-hidden transition-all duration-200 lg:flex lg:flex-col ${collapsed ? 'lg:w-16' : 'lg:w-[228px]'}`}>
+      <div className={`hidden shrink-0 overflow-x-hidden transition-[width] duration-300 ease-out lg:flex lg:flex-col ${collapsed ? 'lg:w-16' : 'lg:w-[228px]'}`}>
         <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
       </div>
 
@@ -59,7 +59,7 @@ export function AppShell({ children, title, actions }: Props) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-16 shrink-0 items-stretch border-b border-[var(--border)] bg-[var(--bg-elevated)]/90 shadow-[var(--shadow-sm)] backdrop-blur-xl">
-          <BrandMark flush />
+          <div className="flex lg:hidden"><BrandMark flush /></div>
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 lg:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <button

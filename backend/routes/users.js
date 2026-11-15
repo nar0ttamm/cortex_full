@@ -156,7 +156,36 @@ router.post('/users/create', asyncHandler(async (req, res) => {
     [tenantId, adminUserId || null, newUserId, JSON.stringify({ email, role, full_name: fullName })]
   ).catch(() => {});
 
-  return res.json({ success: true, user: { id: newUserId, email, role, profile: userProfile } });
+  // Invite email with a one-time "set your password" link (never the password itself).
+  let invite = { sent: false, reason: 'not_attempted' };
+  try {
+    const crmUrl = (process.env.CRM_URL || 'https://crm.cortexflow.in').replace(/\/$/, '');
+    const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
+      body: JSON.stringify({ type: 'recovery', email, redirect_to: `${crmUrl}/auth/callback?next=/reset-password/update` }),
+    });
+    const link = await linkRes.json().catch(() => ({}));
+    const actionLink = link.action_link || link.properties?.action_link;
+    if (actionLink) {
+      const tenant = await db.query('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+      const { sendTransactionalEmail } = require('../services/comms/dispatcher');
+      const result = await sendTransactionalEmail({
+        tenantId,
+        to: email,
+        toName: fullName,
+        templateKey: 'team_invite',
+        variables: { name: fullName, workspace: tenant.rows[0]?.name || 'your workspace', role, set_password_url: actionLink, login_url: `${crmUrl}/login` },
+      });
+      invite = { sent: Boolean(result.accepted), reason: result.reason || null };
+    } else {
+      invite = { sent: false, reason: 'link_not_generated' };
+    }
+  } catch (err) {
+    invite = { sent: false, reason: err.message };
+  }
+
+  return res.json({ success: true, user: { id: newUserId, email, role, profile: userProfile }, invite });
 }));
 
 // PATCH /v1/users/:userId

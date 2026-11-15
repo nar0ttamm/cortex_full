@@ -54,27 +54,9 @@ function mapEmailEvent(payload = {}) {
   };
 }
 
-function mapWhatsAppEvent(payload = {}) {
-  const name = String(payload.eventName || payload.status || '').toLowerCase();
-  let status = 'unknown';
-  if (name.includes('read')) status = 'read';
-  else if (name.includes('deliver')) status = 'delivered';
-  else if (name.includes('fail')) status = 'failed';
-  else if (name.includes('sent') || name.includes('submit')) status = 'sent';
-  return {
-    status,
-    requestId: payload.requestId || payload.request_id || null,
-    crqid: payload.crqid || null,
-    recipient: payload.customerNumber || payload.customer_number || null,
-    eventKey: [payload.requestId || payload.request_id || '', payload.uuid || '', name, payload.ts || ''].join(':'),
-    reason: payload.reason || payload.failureReason || null,
-  };
-}
-
 module.exports = {
   timingSafeEqualText,
   msg91WebhookAuthorized,
   verifyMetaSignature,
   mapEmailEvent,
-  mapWhatsAppEvent,
 };

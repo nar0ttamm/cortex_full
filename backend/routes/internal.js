@@ -202,6 +202,15 @@ router.post('/internal/process-pending-calls', verifyCronSecret, processPendingC
 router.get('/internal/process-reminders', verifyCronSecret, processReminders);
 router.post('/internal/process-reminders', verifyCronSecret, processReminders);
 
+// Google Calendar push channels last up to 7 days; renew those expiring soon.
+async function renewCalendarChannels(_req, res) {
+  const { renewChannels } = require('../services/googleCalendarSync');
+  const results = await renewChannels();
+  res.json({ renewed: results.filter((r) => r.watching).length, results });
+}
+router.get('/internal/calendar-renew', verifyCronSecret, renewCalendarChannels);
+router.post('/internal/calendar-renew', verifyCronSecret, renewCalendarChannels);
+
 // GET/POST /v1/internal/queue-worker — Vercel Cron: * * * * * (every minute)
 router.get('/internal/queue-worker', verifyCronSecret, processQueueWorker);
 router.post('/internal/queue-worker', verifyCronSecret, processQueueWorker);

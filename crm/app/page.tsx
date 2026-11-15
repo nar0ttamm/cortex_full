@@ -89,6 +89,7 @@ export default function DashboardPage() {
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [setup, setSetup] = useState<SetupStep[] | null>(null);
   const [hideSetup, setHideSetup] = useState(false);
+  const [setupMinimized, setSetupMinimized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,6 +122,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setHideSetup(localStorage.getItem('cf-hide-setup') === 'true');
+    setSetupMinimized(localStorage.getItem('cf-setup-minimized') === 'true');
     fetch('/api/setup-status', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setSetup(d?.steps ?? null))
@@ -194,15 +196,38 @@ export default function DashboardPage() {
           }
         />
 
-        {showSetup && (
+        {showSetup && setupMinimized && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
+            <p className="min-w-0 flex-1 text-sm font-medium text-[var(--fg)]">
+              {setupRemaining.some((s) => s.required) ? 'Finish setup to unlock AI calling?' : 'Finish setting up your workspace?'}
+              <span className="ml-2 text-xs font-normal text-[var(--fg-muted)]">{setup!.length - setupRemaining.length} of {setup!.length} done</span>
+            </p>
+            <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-warm)] sm:block">
+              <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${((setup!.length - setupRemaining.length) / setup!.length) * 100}%` }} />
+            </div>
+            <button type="button" onClick={() => { localStorage.setItem('cf-setup-minimized', 'false'); setSetupMinimized(false); }} className="cf-btn-secondary !px-3 !py-1.5 text-xs">
+              Show steps
+            </button>
+          </div>
+        )}
+
+        {showSetup && !setupMinimized && (
           <Section
             title={`Finish setting up · ${setup!.length - setupRemaining.length} of ${setup!.length} done`}
             description="Required steps unlock AI calling. Optional steps can be done any time."
-            actions={!setupRemaining.some((s) => s.required) ? (
-              <button type="button" onClick={() => { localStorage.setItem('cf-hide-setup', 'true'); setHideSetup(true); }} className="text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)]">
-                Hide
-              </button>
-            ) : undefined}
+            actions={
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => { localStorage.setItem('cf-setup-minimized', 'true'); setSetupMinimized(true); }} className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]" aria-label="Minimize setup steps">
+                  Minimize
+                </button>
+                {!setupRemaining.some((s) => s.required) && (
+                  <button type="button" onClick={() => { localStorage.setItem('cf-hide-setup', 'true'); setHideSetup(true); }} className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]">
+                    Hide
+                  </button>
+                )}
+              </div>
+            }
           >
             <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--bg-warm)]">
               <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${((setup!.length - setupRemaining.length) / setup!.length) * 100}%` }} />

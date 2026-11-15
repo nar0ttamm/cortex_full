@@ -5,6 +5,8 @@ import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, Badge, ErrorState, Notice, Skeleton, EmptyState } from '../components/ui';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
+import { GoogleAdsLogo, GoogleCalendarLogo, MetaLogo, SourceLogo } from '../components/BrandLogos';
+import { WhatsAppConnect } from './WhatsAppConnect';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -62,13 +64,16 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function CardShell({ title, kind, status, children, actions }: { title: string; kind: string; status: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) {
+function CardShell({ title, kind, status, children, actions, logo }: { title: string; kind: string; status: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode; logo?: React.ReactNode }) {
   return (
     <article className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 items-center gap-3">
+          {logo}
+          <div className="min-w-0">
           <h3 className="text-sm font-semibold text-[var(--fg)]">{title}</h3>
           <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">{kind}</p>
+          </div>
         </div>
         {status}
       </div>
@@ -204,6 +209,7 @@ export default function IntegrationsPage() {
               <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Calendar</h2>
               <CardShell
                 title="Google Calendar"
+                logo={<GoogleCalendarLogo />}
                 kind="Native OAuth · one calendar for the whole business"
                 status={calStatus}
                 actions={canManage ? (
@@ -269,11 +275,16 @@ export default function IntegrationsPage() {
               </CardShell>
             </section>
 
+            <section id="messaging" className="scroll-mt-24 space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Messaging</h2>
+              <WhatsAppConnect isAdmin={workspace?.role === 'admin'} canManage={canManage} onNotice={setNotice} />
+            </section>
             <section id="sources" className="scroll-mt-24 space-y-3">
               <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Lead sources</h2>
               <div className="grid gap-4 lg:grid-cols-2">
                 <CardShell
                   title="Meta Lead Ads"
+                  logo={<MetaLogo />}
                   kind="Native OAuth · Facebook and Instagram lead forms"
                   status={meta?.connected ? <Badge tone="teal">{meta.pages?.length || 0} Page(s)</Badge> : <Badge tone="muted">Not connected</Badge>}
                   actions={canManage ? (
@@ -351,6 +362,7 @@ export default function IntegrationsPage() {
 
                 <CardShell
                   title="Google Ads lead forms"
+                  logo={<GoogleAdsLogo />}
                   kind="Native lead-form webhook with a private key"
                   status={googleAds ? <Badge tone="teal">Key saved</Badge> : <Badge tone="muted">Not set up</Badge>}
                 >
@@ -391,11 +403,14 @@ export default function IntegrationsPage() {
                       return (
                         <li key={src.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <SourceLogo sourceKey={src.integration_key} className="h-9 w-9 shrink-0" />
+                              <div className="min-w-0">
                               <p className="text-sm font-semibold text-[var(--fg)]">{src.label}</p>
                               <p className="text-xs text-[var(--fg-muted)]">
                                 {WEBHOOK_HELP[src.integration_key] || 'Post JSON to this URL.'} Last event: {when(last?.created_at)}{last ? ` · ${last.status}` : ''}
                               </p>
+                              </div>
                             </div>
                             {canManage && (
                               <div className="flex flex-wrap gap-2">
@@ -452,7 +467,7 @@ export default function IntegrationsPage() {
                           await call(`/v1/integrations/${tenantId}`, { method: 'POST', body: JSON.stringify({ integration_key: s.key, label: s.label }) });
                           setNotice({ tone: 'success', text: `${s.label} added. Copy the URL, then create a secret with “New secret”.` });
                           await load();
-                        })}>+ {s.label}</button>
+                        })}><span className="inline-flex items-center gap-2"><SourceLogo sourceKey={s.key} className="h-5 w-5" />{s.label}</span></button>
                       ))}
                     </div>
                   </div>

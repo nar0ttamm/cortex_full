@@ -50,6 +50,12 @@ module.exports = {
   metaAppId: e(process.env.META_APP_ID),
   metaAppSecret: e(process.env.META_APP_SECRET),
   metaWebhookVerifyToken: e(process.env.META_WEBHOOK_VERIFY_TOKEN),
+  metaGraphVersion: e(process.env.META_GRAPH_VERSION) || 'v27.0',
+
+  // WhatsApp Cloud API via Embedded Signup (MSG91 is email only)
+  whatsappConfigId: e(process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID) || null,
+  // Prefer a dedicated WhatsApp verify token; fall back to the Meta Lead Ads one if shared.
+  whatsappWebhookVerifyToken: e(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) || e(process.env.META_WEBHOOK_VERIFY_TOKEN) || null,
 
   // Razorpay — billing stays off until key id and secret are set
   razorpayKeyId: e(process.env.RAZORPAY_KEY_ID) || null,
@@ -62,8 +68,6 @@ module.exports = {
   msg91EmailFrom: e(process.env.MSG91_EMAIL_FROM) || null,
   msg91EmailFromName: e(process.env.MSG91_EMAIL_FROM_NAME) || 'CortexFlow',
   msg91EmailReplyTo: e(process.env.MSG91_EMAIL_REPLY_TO) || null,
-  msg91WhatsappNumber: e(process.env.MSG91_WHATSAPP_INTEGRATED_NUMBER) || null,
-  msg91WhatsappLanguage: e(process.env.MSG91_WHATSAPP_LANGUAGE) || 'en',
   msg91WebhookSecret: e(process.env.MSG91_WEBHOOK_SECRET) || null,
 
   // Supabase admin (Phase 5 — user creation)

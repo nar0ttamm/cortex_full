@@ -1,36 +1,57 @@
-# MSG91 integration
+# MSG91 email — setup guide
 
-CortexFlow uses one central MSG91 account for transactional email and WhatsApp. Tenants do not receive the auth key. Usage and message history stay on the tenant that sent the message.
+MSG91 sends CortexFlow's transactional email. WhatsApp no longer goes through MSG91 (see [WHATSAPP_META.md](WHATSAPP_META.md)).
 
-Official sources read on 10 November 2026:
+Email is **not live** until a real delivery test succeeds after the steps below.
 
-- Email send: `POST https://control.msg91.com/api/v5/email/send` with header `authkey`. Body uses `template_id`, `recipients`, `from`, and `domain`. A success body says the request was queued and returns `data.unique_id`. It is not a delivery receipt. https://docs.msg91.com/email/send-email.openapi.yml
-- Custom correlation id `CRQID` on the recipient, case-sensitive. https://msg91.com/help/email/how-to-send-the-crqid-via-email-api
-- Email delivery webhooks are created in the MSG91 dashboard under Email, Webhook (New). Events include queued, accepted, delivered, opened, and failed (`eventId` 1, 2, 4, 5, 9). The dashboard can attach custom headers. No request signature is documented. https://msg91.com/help/webhook-new/how-to-receive-email-delivery-reports-via-webhook-new
-- WhatsApp template send: `POST https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/` with `integrated_number`, `content_type: template`, and `to_and_components`. Success means the request is in process and returns `request_id`. https://docs.msg91.com/whatsapp/template-bulk.openapi.yml
-- Session text is a separate endpoint, `POST /api/v5/whatsapp/whatsapp-outbound-message/` with query parameters. Notifications do not use it. https://docs.msg91.com/whatsapp/send-message-in-text.openapi.yml
-- WhatsApp delivery webhooks are also dashboard-configured. Documented outbound statuses include sent, failed, delivered, and read. https://msg91.com/help/webhook-new/how-to-receive-whatsapp-delivery-reports-via-webhook-new
+## What sends email
 
-## Decisions
+| Email | Sent by | Template key |
+|---|---|---|
+| Signup confirmation, password reset | **Supabase Auth** (needs MSG91 SMTP, step 6) | Supabase templates |
+| Thanks to a new lead | API → MSG91 API | `lead_thanks` |
+| New lead alert to admin | API → MSG91 API | `lead_admin` |
+| Appointment confirmed to lead | API → MSG91 API | `appt_booked_lead` |
+| Appointment booked alert to admin | API → MSG91 API | `appt_booked_admin` |
+| Team invitation with a set-password link | API → MSG91 API | `team_invite` |
 
-- `backend/services/comms/msg91Email.js` and `msg91Whatsapp.js` build only those documented bodies.
-- `backend/services/notificationService.js` no longer calls Resend or AiSensy.
-- A missing template id or auth key returns `skipped`. It does not fall back to another provider.
-- Provider acceptance is stored as `accepted`. Delivery status changes only when `POST /v1/msg91/webhook` matches `provider_request_id` or `crqid` on a `communications` row.
-- The webhook requires header `x-msg91-webhook-secret` equal to `MSG91_WEBHOOK_SECRET`. That header must be configured in the MSG91 dashboard. A bad secret returns 401. An unknown message returns 200 so MSG91 does not auto-pause the webhook.
-- Lead-directed sends check channel consent and `communication_suppressions`. An email grant does not allow WhatsApp.
-- Template ids and the WhatsApp integrated number come from environment variables, not from code.
+API emails use `POST https://control.msg91.com/api/v5/email/send` with header `authkey`, a pre-approved `template_id`, a verified `domain`, and a `CRQID` per message for delivery tracking. A send is recorded as **accepted**, never delivered, until MSG91's webhook reports delivery. Bounces, failures, and unsubscribes update the message; unsubscribes add a suppression so the address is skipped next time.
 
-## Not confirmed
+## Step by step
 
-- Whether the purchased MSG91 plan includes the email and WhatsApp APIs, webhooks, and the templates named in `MSG91_EMAIL_TEMPLATES` and `MSG91_WHATSAPP_TEMPLATES`.
-- Inbound email replies. MSG91 email webhooks above are delivery reports, not mailbox replies. `POST /v1/email/inbound` remains a separate secret-protected endpoint.
-- A cryptographic webhook signature. None is documented, so the shared header is the check.
-- Live delivery. No message was sent to a real recipient from this work.
+1. **Account**: sign up at https://control.msg91.com, complete KYC, add balance for email.
+2. **Domain**: Email → Domains → Add Domain. Use a sending subdomain, e.g. `mail.cortexflow.in`.
+3. **DNS**: MSG91 shows the records for that domain (SPF TXT, DKIM TXT, and a bounce/return-path CNAME, plus recommended DMARC). Add them exactly as shown at your DNS provider for `cortexflow.in`, wait for propagation, then click Verify in MSG91. Add a DMARC record if you have none: `_dmarc.cortexflow.in TXT "v=DMARC1; p=none; rua=mailto:dmarc@cortexflow.in"`.
+4. **Sender**: decide the from address on the verified domain, e.g. `notifications@mail.cortexflow.in`, and a reply-to such as `hello@cortexflow.in`.
+5. **Templates**: Email → Templates → create one per key above. Use MSG91 variables in the template body. Variables CortexFlow passes:
+   - `lead_thanks`: `name`, `delay` (e.g. "2 minutes" until the AI calls)
+   - `lead_admin`: `name`, `phone`, `email`, `inquiry`
+   - `appt_booked_lead`: `name`, `when`
+   - `appt_booked_admin`: `name`, `phone`, `email`, `when`
+   - `team_invite`: `name`, `workspace`, `role`, `set_password_url`, `login_url`
+   Copy each template's **template ID** (slug).
+6. **Supabase Auth emails through MSG91**: in MSG91 Email → Domain Settings, enable **SMTP** for the domain and open **SMTP Integration** for the host, port, username, and password. In Supabase Dashboard → Authentication → Emails → **SMTP Settings**, enable custom SMTP with those values and sender `no-reply@mail.cortexflow.in`. Edit the Confirm signup and Reset password templates there. (Do not guess the SMTP host; use the one MSG91 shows.)
+7. **API key**: MSG91 → Authkey → create a key; restrict it by IP if you can (Vercel IPs vary, so leave unrestricted or use MSG91's whitelisting guidance).
+8. **Webhook**: Email → Webhook (New) → URL `https://cortex-backend-api.vercel.app/v1/msg91/webhook`, events delivered, opened, bounced, failed, unsubscribed. Add a custom header `x-msg91-webhook-secret: <the value of MSG91_WEBHOOK_SECRET>`.
 
-## Operator setup
+## Vercel environment variables (`cortex-backend-api`, Production)
 
-1. Verify the sending domain in MSG91 and create one template per logical key.
-2. Set the backend environment variables in `backend/env.template`.
-3. Point MSG91 Webhook (New) at `https://<backend>/v1/msg91/webhook` and add header `x-msg91-webhook-secret`.
-4. Send one message to an approved test recipient and confirm the communications row moves from `accepted` to `delivered` or `failed`.
+| Name | Example | Notes |
+|---|---|---|
+| `MSG91_AUTH_KEY` | (from step 7) | Secret |
+| `MSG91_EMAIL_DOMAIN` | `mail.cortexflow.in` | Must be verified |
+| `MSG91_EMAIL_FROM` | `notifications@mail.cortexflow.in` | On the verified domain |
+| `MSG91_EMAIL_FROM_NAME` | `CortexFlow` | Optional |
+| `MSG91_EMAIL_REPLY_TO` | `hello@cortexflow.in` | Optional |
+| `MSG91_EMAIL_TEMPLATES` | `{"lead_thanks":"cf_lead_thanks","lead_admin":"cf_lead_admin","appt_booked_lead":"cf_appt_lead","appt_booked_admin":"cf_appt_admin","team_invite":"cf_team_invite"}` | JSON of key → MSG91 template ID |
+| `MSG91_WEBHOOK_SECRET` | long random string | Same as the webhook header |
+
+Remove any old `MSG91_WHATSAPP_*` variables; they are no longer read. Redeploy the API after changes.
+
+## Production test (needs your approval before sending)
+
+1. Invite a teammate with your own second email from Team. The API response includes `invite.sent`; confirm the email arrives and the link opens "Choose a new password".
+2. Request a password reset from the login page; confirm the email arrives from your MSG91 sender (not Supabase's default).
+3. Create a lead with your email; confirm `lead_thanks` arrives and Messages shows Sent then Delivered.
+4. Check MSG91 → Logs for the same messages and that the webhook shows 200 responses.
+5. Send to a non-existent address on your domain; confirm the message shows Failed with the bounce reason.

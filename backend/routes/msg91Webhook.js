@@ -3,17 +3,13 @@ const asyncHandler = require('../utils/asyncHandler');
 const db = require('../db');
 const config = require('../config');
 const { normalizeAddress } = require('../services/consent');
-const {
-  msg91WebhookAuthorized,
-  mapEmailEvent,
-  mapWhatsAppEvent,
-} = require('../services/comms/webhookAuth');
+const { msg91WebhookAuthorized, mapEmailEvent } = require('../services/comms/webhookAuth');
 
 const router = Router();
 
+// MSG91 carries email only; WhatsApp events arrive from Meta at /v1/whatsapp/webhook.
 function eventFor(body) {
-  const whatsapp = Boolean(body.customerNumber || body.customer_number || body.integrated_number);
-  return whatsapp ? { channel: 'whatsapp', event: mapWhatsAppEvent(body) } : { channel: 'email', event: mapEmailEvent(body) };
+  return { channel: 'email', event: mapEmailEvent(body) };
 }
 
 // POST /v1/msg91/webhook
@@ -33,8 +29,8 @@ router.post('/msg91/webhook', asyncHandler(async (req, res) => {
   const found = await db.query(
     `SELECT id, tenant_id, lead_id, channel, metadata
      FROM communications
-     WHERE metadata->>'provider_request_id' = $1
-        OR metadata->>'crqid' = $2
+     WHERE channel = 'email'
+       AND (metadata->>'provider_request_id' = $1 OR metadata->>'crqid' = $2)
      ORDER BY created_at DESC
      LIMIT 1`,
     [event.requestId || '', event.crqid || '']

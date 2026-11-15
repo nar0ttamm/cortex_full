@@ -16,8 +16,43 @@ const asyncHandler = require('../utils/asyncHandler');
 const config = require('../config');
 const { seesAllLeads } = require('../services/leadAccess');
 const calendar = require('../services/googleCalendarClient');
+const sync = require('../services/googleCalendarSync');
 
 const router = Router();
+
+// Public: Google push notifications. Authenticated by the per-channel token we issued.
+router.post('/google-calendar/webhook', asyncHandler(async (req, res) => {
+  const state = String(req.headers['x-goog-resource-state'] || '');
+  const tenantId = await sync.tenantForChannel(req.headers['x-goog-channel-id'], req.headers['x-goog-channel-token']);
+  if (!tenantId) return res.status(404).end();
+  if (state === 'sync') return res.status(200).end();
+  await sync.syncFromGoogle(tenantId).catch((err) => console.warn('[google-calendar] push sync failed:', err.message));
+  return res.status(200).end();
+}));
+
+// Calendar view: appointments plus live Google events for the range.
+router.get('/google-calendar/events', asyncHandler(async (req, res) => {
+  const tenantId = req.tenantId;
+  const from = new Date(String(req.query.from || ''));
+  const to = new Date(String(req.query.to || ''));
+  if (isNaN(from) || isNaN(to) || to <= from || to - from > 62 * 86400000) {
+    return res.status(400).json({ error: 'from and to must be ISO dates at most 62 days apart' });
+  }
+  const tok = (await db.query(`SELECT sync_enabled, last_synced_at FROM google_calendar_tokens WHERE tenant_id = $1`, [tenantId])).rows[0];
+  if (!tok) return res.json({ connected: false, events: [] });
+  if (!tok.sync_enabled) return res.json({ connected: true, needs_reconnect: true, events: [] });
+  // Pull changes if the push channel has been quiet for a minute (missed or expired notifications).
+  if (!tok.last_synced_at || Date.now() - new Date(tok.last_synced_at).getTime() > 60000) {
+    await sync.syncFromGoogle(tenantId).catch((err) => console.warn('[google-calendar] pull sync failed:', err.message));
+  }
+  try {
+    const events = await sync.listGoogleEvents(tenantId, from.toISOString(), to.toISOString());
+    return res.json({ connected: true, events, synced_at: new Date().toISOString() });
+  } catch (err) {
+    if (err instanceof calendar.CalendarNeedsReconnect) return res.json({ connected: true, needs_reconnect: true, events: [] });
+    return res.status(502).json({ error: err.message, connected: true, events: [] });
+  }
+}));
 
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -136,6 +171,9 @@ router.get('/google-calendar/callback', asyncHandler(async (req, res) => {
     [tenantId]
   ).catch(() => {});
 
+  await sync.startChannel(tenantId).catch((err) => console.warn('[google-calendar] watch failed:', err.message));
+  await sync.syncFromGoogle(tenantId).catch((err) => console.warn('[google-calendar] initial sync failed:', err.message));
+
   return res.redirect(`${crmUrl()}/integrations?success=google_calendar_connected#calendar`);
 }));
 
@@ -192,10 +230,11 @@ router.post('/google-calendar/calendar', asyncHandler(async (req, res) => {
   const calendarId = String(req.body?.calendarId || '').trim();
   if (!calendarId) return res.status(400).json({ error: 'calendarId is required' });
   const updated = await db.query(
-    `UPDATE google_calendar_tokens SET calendar_id = $1, updated_at = now() WHERE tenant_id = $2 RETURNING calendar_id`,
+    `UPDATE google_calendar_tokens SET calendar_id = $1, sync_token = NULL, updated_at = now() WHERE tenant_id = $2 RETURNING calendar_id`,
     [calendarId.slice(0, 300), tenantId]
   );
   if (!updated.rows.length) return res.status(404).json({ error: 'Google Calendar is not connected' });
+  await sync.startChannel(tenantId).catch((err) => console.warn('[google-calendar] watch failed:', err.message));
   return res.json({ calendar_id: updated.rows[0].calendar_id });
 }));
 
@@ -214,6 +253,7 @@ router.post('/google-calendar/create-event', asyncHandler(async (req, res) => {
 router.delete('/google-calendar/disconnect', asyncHandler(async (req, res) => {
   const tenantId = sessionTenant(req, res);
   if (!tenantId || !requireManager(req, res)) return;
+  await sync.stopChannel(tenantId).catch(() => {});
   await calendar.revokeAndForget(tenantId);
   await db.query(
     `INSERT INTO activity_logs (tenant_id, action_type, entity_type, entity_id, metadata)

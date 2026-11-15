@@ -221,7 +221,7 @@ async function sendDemoWhatsApp(phone, name, demoRequestId) {
     const tenantId = config.defaultTenantId;
     const { sendWhatsApp } = require('../services/notificationService');
 
-    // MSG91 template. Sending is skipped until MSG91_WHATSAPP_TEMPLATES.demo_welcome is set.
+    // Meta Cloud API. Skipped until the default tenant connects WhatsApp and maps demo_welcome.
     const result = await sendWhatsApp({
       tenantId,
       to: phone,

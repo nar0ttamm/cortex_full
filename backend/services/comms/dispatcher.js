@@ -1,13 +1,14 @@
 /**
- * Outbound email and WhatsApp go through MSG91 only.
- * Resend and AiSensy are not fallbacks.
- * Provider acceptance is recorded as queued, never as delivered.
+ * Provider-independent outbound messaging.
+ * Email: MSG91. WhatsApp: Meta Cloud API from the tenant's own connected number.
+ * Provider acceptance is recorded as accepted, never as delivered; delivery
+ * arrives later through each provider's signed webhook.
  */
 
 const config = require('../../config');
 const db = require('../../db');
 const { buildEmailPayload, postEmail } = require('./msg91Email');
-const { buildTemplatePayload, postTemplate } = require('./msg91Whatsapp');
+const metaWhatsapp = require('./metaWhatsapp');
 const { channelDecision, normalizeAddress, readConsent } = require('../consent');
 
 function parseMap(raw) {
@@ -22,11 +23,6 @@ function parseMap(raw) {
 
 function emailTemplateId(templateKey) {
   const map = parseMap(process.env.MSG91_EMAIL_TEMPLATES);
-  return map[templateKey] || null;
-}
-
-function whatsAppTemplateName(templateKey) {
-  const map = parseMap(process.env.MSG91_WHATSAPP_TEMPLATES);
   return map[templateKey] || null;
 }
 
@@ -141,37 +137,25 @@ async function sendTransactionalWhatsApp({
   const decision = await gate({ tenantId, leadId, channel: 'whatsapp', address: to, enforceConsent });
   if (!decision.allowed) return { skipped: true, reason: decision.reason, accepted: false, delivered: false };
 
-  const templateName = whatsAppTemplateName(templateKey);
-  if (!config.msg91AuthKey || !templateName || !config.msg91WhatsappNumber) {
-    return { skipped: true, reason: 'msg91_whatsapp_not_configured', accepted: false, delivered: false };
-  }
-
-  const payload = buildTemplatePayload({
-    integratedNumber: config.msg91WhatsappNumber,
-    templateName,
-    languageCode: config.msg91WhatsappLanguage || 'en',
-    to,
-    params: templateParams,
-  });
-  const result = await postTemplate({ authKey: config.msg91AuthKey, payload, fetchImpl });
+  const result = await metaWhatsapp.sendTemplate(tenantId, { to, templateKey, params: templateParams, fetchImpl });
+  if (result.skipped) return { ...result, delivered: false, templateKey };
   if (result.accepted) {
     await recordUsage({
       tenantId,
-      provider: 'msg91',
+      provider: 'meta_whatsapp',
       meter: 'whatsapp_accepted',
       quantity: 1,
       unit: 'message',
       status: 'accepted',
-      idempotencyKey: result.providerRequestId || `${leadId || 'na'}:${templateKey}:${Date.now()}`,
+      idempotencyKey: result.providerRequestId,
       metadata: { templateKey, delivered: false },
     });
   }
-  return { ...result, provider: 'msg91', templateKey };
+  return { ...result, delivered: false, templateKey };
 }
 
 module.exports = {
   sendTransactionalEmail,
   sendTransactionalWhatsApp,
   emailTemplateId,
-  whatsAppTemplateName,
 };

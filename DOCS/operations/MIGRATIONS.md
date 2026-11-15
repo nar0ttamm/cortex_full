@@ -20,5 +20,6 @@ Applied to the production Supabase project (`list_migrations`). Never reapply an
 | 2026-11-15 | acme_failed_call_backup_20261115 | Creates private `archive` schema with the Acme cleanup backups. |
 | 2026-11-15 | index_fk_call_id_columns | Indexes on `call_queue.call_id`, `call_events.call_id`, `appointments.call_id`. |
 | 2026-11-15 | billing | `backend/migrations/20261115_billing.sql`: `tenants.subscription_status`, `current_period_end`; `billing_payments`; `billing_webhook_events`. |
+| 2026-11-15 | whatsapp_cloud_calendar_sync | `backend/migrations/20261115_whatsapp_cloud_calendar_sync.sql`: `whatsapp_accounts`, `whatsapp_webhook_events`, provider-id index on `communications`, Google sync token and push-channel columns. |
 
 Rollback for the 2026-11-15 migration: drop the added columns and indexes. No data was changed.

@@ -93,6 +93,21 @@ Call metric definitions live in `backend/services/callMetrics.js`: a **system fa
 
 Service: `backend/services/appointmentService.js`. Google access: `backend/services/googleCalendarClient.js` (sealed tokens, refresh, revoked access marks `sync_enabled = false`, events written with `sendUpdates=none`).
 
+## WhatsApp, messages, and calendar sync
+
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/v1/whatsapp/config` | JWT | App id, Embedded Signup configuration id, readiness |
+| GET | `/v1/whatsapp/status` | JWT | Tenant connection (no token) |
+| POST | `/v1/whatsapp/embedded-signup` | JWT, admin | Exchange code, subscribe WABA, register number (skipped for coexistence), store encrypted token |
+| GET / PUT | `/v1/whatsapp/templates`, `/v1/whatsapp/template-map` | JWT / admin-manager | Live template list; message → template mapping |
+| DELETE | `/v1/whatsapp/disconnect` | JWT, admin | Unsubscribe and forget the token |
+| GET / POST | `/v1/whatsapp/webhook` | Public; verify token / `X-Hub-Signature-256` | Statuses, replies, echoes, account updates; routed by `phone_number_id` |
+| GET | `/v1/communications/threads`, `/threads/:leadId` | JWT, lead visibility | Conversations and messages + AI calls |
+| GET | `/v1/google-calendar/events` | JWT | Live Google events for a range (pulls changes if the push channel was quiet for a minute) |
+| POST | `/v1/google-calendar/webhook` | Public; per-channel token | Google push → incremental sync; deleted or moved events cancel or reschedule the linked appointment |
+| GET / POST | `/v1/internal/calendar-renew` | Cron | Renew push channels expiring within two days |
+
 ## Workspace and dashboard
 
 | Method | Path | Auth | Behavior |

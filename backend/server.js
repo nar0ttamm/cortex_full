@@ -85,6 +85,8 @@ app.use('/v1', require('./routes/leads'));
 app.use('/v1', require('./routes/dashboard'));
 app.use('/v1', require('./routes/workspace'));
 app.use('/v1', require('./routes/billing'));
+app.use('/v1', require('./routes/whatsapp'));
+app.use('/v1', require('./routes/communications'));
 app.use('/v1', require('./routes/calls'));
 app.use('/v1', require('./routes/appointments'));
 app.use('/v1', require('./routes/credentials'));

@@ -21,6 +21,10 @@
     {
       "path": "/v1/internal/queue-worker",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/v1/internal/calendar-renew",
+      "schedule": "30 0 * * *"
     }
   ]
 }
