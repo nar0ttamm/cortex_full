@@ -61,7 +61,7 @@ No provider was called. No secret value is recorded. "Configured on Vercel" mean
 | Retry | Send errors are logged and do not roll back the lead |
 | Verified | Not as a live send. Code path is a skip when credentials are missing |
 
-`DOCS/CORTEXFLOW_SYSTEM.md` and `DOCS/AI_CONTEXT.md` say Twilio. The notification service does not call Twilio.
+`DOCS/architecture/SYSTEM_ARCHITECTURE.md` and `DOCS/archive/AI_CONTEXT.md` say Twilio. The notification service does not call Twilio.
 
 ## Resend (email)
 

@@ -4,7 +4,7 @@
 **Purpose:** discuss product, architecture, and next work without guessing.  
 **Date:** 20 September 2026  
 **Method:** verified from the live repo, Vercel projects, Supabase schema, and the GCP Pipecat server. Not from stale manuals.  
-**Do not treat `docs/FUNDABILITY_AUDIT.md` as current for auth.** That audit predates JWT `requireUser` on `/v1`. Use this file for runtime truth.
+**Do not treat `DOCS/archive/FUNDABILITY_AUDIT.md` as current for auth.** That audit predates JWT `requireUser` on `/v1`. Use this file for runtime truth.
 
 If you are an AI reading this: do not invent Stripe, inbound DID routing, SSO, GDPR export, or a working Telnyx number. Those are not live. Ask before proposing schema rewrites.
 

@@ -64,7 +64,7 @@ Until that lands, every new query must take `tenant_id` from `req.tenantId`, nev
 
 - A vector database. Three `kb_products` rows do not justify one. `productSelector.js` is the retrieval path.
 - Rewriting the CRM in React 19 to match the landing app. They can stay on different majors.
-- Deleting `DOCS/PRODUCT.md` inside a feature branch with no archive. Those files are wrong, and they are the record of the old stack. Point new work at `DOCS/CURRENT_ARCHITECTURE.md` and this file.
+- Deleting `DOCS/archive/PRODUCT_LEGACY_STACK.md` inside a feature branch with no archive. Those files are wrong, and they are the record of the old stack. Point new work at `DOCS/CURRENT_ARCHITECTURE.md` and this file.
 - Running `pipecat-server/testcall.sh` or enabling Telnyx origination to "see if it works" before the queue patch is in production.
 
 ## Order of work

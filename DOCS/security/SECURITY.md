@@ -1,6 +1,6 @@
 # Security notes
 
-This replaces the "current risk" section of the 10 November audit for the items below. `DOCS/SECURITY_AUDIT.md` remains the inspection record.
+This replaces the "current risk" section of the 10 November audit for the items below. `DOCS/security/SECURITY_REVIEW.md` remains the inspection record.
 
 ## Database
 

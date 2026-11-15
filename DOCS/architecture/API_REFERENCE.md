@@ -41,7 +41,12 @@ Request and response bodies are JSON unless noted. Errors use `{ error: string }
 | POST | `/v1/calls/start` | JWT, in-memory 20/min | `startOutboundCall`. |
 | POST | `/v1/calls/result` | Public + voice | Idempotent result. Updates lead, transcript, score, queue, optional appointment. |
 | GET | `/v1/calls/:tenantId/summary` | JWT | `COUNT(*)` of the tenant's calls, plus active count. |
-| GET | `/v1/calls/:tenantId` | JWT | List joined to transcripts. `limit` query is not capped. |
+| GET | `/v1/calls/:tenantId` | JWT, lead visibility | `view=calls\|live\|failed\|all`, `q`, `limit` (≤200), `offset`. Returns `calls`, `has_more`, and `totals` (shared metric definitions). No full transcript in the list. |
+| GET | `/v1/calls/:tenantId/:callId` | JWT, lead visibility | One call with its transcript. |
+
+`:tenantId` and `:callId` only match UUIDs, so `/v1/calls/analytics` and `/v1/calls/usage/...` are not captured by these routes.
+
+Call metric definitions live in `backend/services/callMetrics.js`: a **system failure** is a dial the voice service never accepted (`status = failed`); **attempted** is every other call; **connected** needs talk time and an outcome other than no answer, busy, dial failed, or voicemail; **completed** is `completed` or `ended`; **queued** is `call_queue` in `queued` or `retry_scheduled`.
 | POST | `/v1/call/event` | JWT | Legacy event insert into `call_events`. |
 | POST | `/v1/call/simulate` | JWT | Legacy simulator. Still mounted. |
 
@@ -53,8 +58,8 @@ Request and response bodies are JSON unless noted. Errors use `{ error: string }
 | GET | `/v1/calls/tools/product/:productId` | Voice | One active product, tenant and project checked. |
 | POST | `/v1/calls/tools/update-lead-memory` | Voice | Writes `lead_context`. |
 | POST | `/v1/calls/tools/log-analytics` | Voice | Inserts `call_analytics`. |
-| GET | `/v1/calls/analytics` | JWT | Read analytics. |
-| GET | `/v1/calls/usage/:tenantId` | JWT | `tenant_usage`. |
+| GET | `/v1/calls/analytics` | JWT, session tenant | Call-quality aggregates computed in SQL (`from`, `to`, `project_id`). |
+| GET | `/v1/calls/usage/:tenantId` | JWT, session tenant | `month=YYYY-MM`. Usage derived from `calls`, `communications`, `appointments`, `usage_ledger`; plan, limits (`tenants.settings.usage_limits`), six-month history. |
 
 ## Voice process — `pipecat-server/server.py`
 
@@ -77,9 +82,25 @@ Request and response bodies are JSON unless noted. Errors use `{ error: string }
 
 | Method | Path | Auth | Behavior |
 |---|---|---|---|
-| POST | `/v1/appointment/schedule` | JWT | Insert appointment and lead metadata. |
-| POST | `/v1/appointment/update` | JWT | Status / time update. |
-| GET | `/v1/appointments/:tenantId` | JWT | List. |
+| GET | `/v1/appointments` | JWT, lead visibility | `from`, `to`, `status`. Returns `appointments` and read-only `legacy` bookings that exist only in lead metadata. |
+| GET | `/v1/appointments/availability` | JWT | `start`, `duration_minutes`, `exclude`. Internal conflicts plus Google free/busy. |
+| POST | `/v1/appointments` | JWT, lead visibility | Create. 404 if the lead is not in the tenant, 409 with `conflicts` on overlap (`allow_conflict: true` overrides), returns the existing row for a same-lead booking within 30 minutes. Syncs to Google when connected. |
+| PATCH | `/v1/appointments/:id` | JWT | Reschedule, edit, or `status: completed`. |
+| POST | `/v1/appointments/:id/cancel` | JWT | Cancel and delete the Google event. |
+| POST | `/v1/appointments/:id/sync` | JWT, admin/manager | Retry Google sync. |
+| POST | `/v1/appointment/schedule`, `/v1/appointment/update` | JWT, tenant-scoped | Legacy wrappers over the same service. |
+| GET | `/v1/appointments/:tenantId` | JWT, session tenant | Legacy list. |
+
+Service: `backend/services/appointmentService.js`. Google access: `backend/services/googleCalendarClient.js` (sealed tokens, refresh, revoked access marks `sync_enabled = false`, events written with `sendUpdates=none`).
+
+## Workspace and dashboard
+
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/v1/workspace/me` | JWT | Identity, membership, role, workspace name, `needsOnboarding`. |
+| GET | `/v1/workspace/setup` | JWT | Setup checklist from real records. |
+| POST | `/v1/workspace/onboard` | JWT | Idempotent owner provisioning in one transaction. Body or signup metadata. |
+| GET | `/v1/analytics/dashboard` | JWT, lead visibility | `from`, `to` (IST dates). Lead totals, call metrics, queue, appointments, needs-attention counts, sources with conversion, team. |
 
 ## Credentials and tenant — `backend/routes/credentials.js`, `admin.js`
 
@@ -108,18 +129,20 @@ Request and response bodies are JSON unless noted. Errors use `{ error: string }
 
 | Method | Path | Auth | Behavior | File |
 |---|---|---|---|---|
-| POST | `/v1/webhook/:tenantId/:integrationKey` | Public. HMAC or bearer if `webhook_secret` is set. **Null secret is allow.** | Normalize and ingest | `integrations.js` |
-| GET | `/v1/webhook/:tenantId/:integrationKey` | Public. Echoes `hub.challenge` with **no verify token** | Challenge | same |
-| GET | `/v1/integrations/supported` | JWT | Catalog | same |
-| GET, POST, DELETE | `/v1/integrations/:tenantId...` | JWT | CRUD, regenerate secret, logs, test | same |
-| GET | `/v1/meta/auth` | JWT | OAuth start | `metaIntegration.js` |
-| GET | `/v1/meta/callback` | Public prefix | OAuth return | same |
-| GET | `/v1/meta/webhook` | Public. Compares `META_WEBHOOK_VERIFY_TOKEN` | Meta subscribe | same |
-| POST | `/v1/meta/webhook` | Public. **No X-Hub-Signature.** Responds 200 first | Leadgen | same |
-| GET, DELETE | `/v1/meta/status`, `/v1/meta/disconnect` | JWT | | same |
-| GET | `/v1/google-calendar/auth` | JWT | OAuth start | `googleCalendar.js` |
-| GET | `/v1/google-calendar/callback` | Public prefix | Stores tokens | same |
-| GET, POST, DELETE | status, create-event, disconnect | JWT | Calendar | same |
+| POST | `/v1/webhook/:tenantId/:integrationKey` | Public. `Authorization: Bearer`, `x-webhook-secret`, or `x-hub-signature-256`; a missing secret rejects | Normalize, dedupe by phone then email, ingest | `integrations.js` |
+| GET | `/v1/webhook/:tenantId/:integrationKey` | Public. Verify token must equal the webhook secret | Challenge | same |
+| GET | `/v1/integrations/platform`, `/supported` | JWT | Readiness booleans and catalog | same |
+| GET, POST, DELETE | `/v1/integrations/:tenantId...` | JWT, session tenant | CRUD, regenerate secret, logs. `/test` is a dry run: maps the payload, reports duplicates, logs `test`, never creates a lead | same |
+| POST | `/v1/integrations/:tenantId/google-ads/key` | JWT | Encrypted Google Ads lead-form key | same |
+| POST | `/v1/google-ads/lead/:tenantId` | Public, timing-safe `google_key` | Google Ads lead-form webhook; `is_test` is logged, not stored | `googleAdsWebhook.js` |
+| GET | `/v1/meta/auth`, `/v1/meta/callback` | JWT / public with signed state | OAuth | `metaIntegration.js` |
+| GET, POST | `/v1/meta/webhook` | Public. Verify token / `X-Hub-Signature-256` | Leadgen | same |
+| GET, POST, DELETE | `/v1/meta/status`, `/pages`, `/forms`, `/disconnect` | JWT | Page and form selection | same |
+| GET | `/v1/google-calendar/auth` | JWT, admin/manager | OAuth start with signed state | `googleCalendar.js` |
+| GET | `/v1/google-calendar/callback` | Public, signed state | Stores sealed tokens and the account email, redirects to the CRM | same |
+| GET | `/v1/google-calendar/status`, `/calendars` | JWT | Health: account, calendar, `needs_reconnect`, synced and failing counts | same |
+| POST | `/v1/google-calendar/calendar` | JWT, admin/manager | Choose the business calendar | same |
+| DELETE | `/v1/google-calendar/disconnect` | JWT, admin/manager | Revoke at Google, delete tokens | same |
 | GET, POST | `/v1/email/inbound` | Public. No Resend signature | Attaches reply to the latest lead with that email, any tenant. Response includes lead name | `email.js` |
 | POST | `/v1/demo/request` | Public. In-memory 5/hour/IP | Creates a demo lead and dials | `demo.js` |
 | POST | `/v1/demo/whatsapp-interaction` | Public | Demo flag update | `demo.js` |
@@ -130,9 +153,10 @@ These live in `crm/app/api/` and are a second surface. Middleware does not prote
 
 | Path | Behavior | File |
 |---|---|---|
-| POST `/api/onboarding/complete` | Service role upsert of tenant, profile, default team | `onboarding/complete/route.ts` |
+| POST `/api/onboarding/complete` | Proxy to `POST /v1/workspace/onboard` | `onboarding/complete/route.ts` |
+| GET `/api/setup-status` | Proxy to `GET /v1/workspace/setup` | `setup-status/route.ts` |
 | POST `/api/import` | CSV parse, then `POST /v1/lead/ingest` per row | `import/route.ts` |
-| GET `/api/me` | Session | `me/route.ts` |
+| GET `/api/me` | Proxy to `GET /v1/workspace/me` | `me/route.ts` |
 | GET `/api/stats` | Stats helper | `stats/route.ts` |
 | GET `/api/activity` | Activity proxy | `activity/route.ts` |
 | GET `/api/crm-data` | CRM bundle | `crm-data/route.ts` |
@@ -140,4 +164,3 @@ These live in `crm/app/api/` and are a second surface. Middleware does not prote
 | POST `/api/auth/logout` | Supabase sign-out | `auth/logout/route.ts` |
 | GET `/api/auth/callback` | `exchangeCodeForSession` | `auth/callback/route.ts` |
 
-No Google Ads route exists. Google Lead Forms is only a row in `integration_sources`.

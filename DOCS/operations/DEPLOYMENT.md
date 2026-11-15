@@ -20,7 +20,7 @@ Not visible as a Vercel project. Repo files: `pipecat-server/server.py`, `deploy
 
 `VOICE_SERVICE_URL` is set on the backend Vercel project. Its comment names the GCP Pipecat host. The value was not decrypted, and the VM was not logged into. Whether uvicorn is up **right now** is unknown. Database inserts of failed calls continued through 10 November 2026, which means the poller and the API were both reachable recently.
 
-Region `asia-south1` and machine type `e2-medium` appear in `DOCS/COST_FORECAST.md` (April 2026). That was not re-checked in GCP.
+Region `asia-south1` and machine type `e2-medium` appear in `DOCS/operations/COST_FORECAST.md` (April 2026). That was not re-checked in GCP.
 
 ## Environment variable names
 
