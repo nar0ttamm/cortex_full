@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { BrandMark } from '../components/BrandMark';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -21,8 +22,16 @@ const INITIAL: FormData = {
   gstin: '',
 };
 
+type PlanOption = { id: string; name: string; tagline: string; amount_paise: number | null; purchasable: boolean; contactSales?: boolean };
+
+function priceLabel(p: PlanOption) {
+  if (p.contactSales) return 'Talk to us';
+  if (!p.amount_paise) return 'Price shown at checkout';
+  return `${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(p.amount_paise / 100)} / 30 days`;
+}
+
 function StepIndicator({ step }: { step: number }) {
-  const labels = ['Your account', 'Your business'];
+  const labels = ['Account', 'Business', 'Plan'];
   return (
     <ol className="mb-8 flex items-center gap-2" aria-label="Signup progress">
       {labels.map((label, i) => {
@@ -68,8 +77,22 @@ function Field({
 }
 
 function SignupForm() {
+  const params = useSearchParams();
   const [step, setStep] = useState(1);
-  const [data, setData] = useState<FormData>(INITIAL);
+  const [data, setData] = useState<FormData>(() => ({
+    ...INITIAL,
+    industry: INDUSTRIES.includes(params.get('industry') || '') ? (params.get('industry') as string) : '',
+  }));
+  const [plan, setPlan] = useState<string>(() => (['starter', 'growth', 'enterprise'].includes(params.get('plan') || '') ? (params.get('plan') as string) : 'trial'));
+  const [plans, setPlans] = useState<PlanOption[]>([]);
+
+  useEffect(() => {
+    const api = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+    fetch(`${api}/v1/billing/plans`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setPlans(d?.plans || []))
+      .catch(() => setPlans([]));
+  }, []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmEmail, setConfirmEmail] = useState(false);
@@ -94,7 +117,7 @@ function SignupForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const invalid = validateBusiness();
-    if (invalid) { setError(invalid); return; }
+    if (invalid) { setError(invalid); setStep(2); return; }
     setLoading(true);
     setError('');
 
@@ -106,6 +129,7 @@ function SignupForm() {
       industry: data.industry,
       address: data.address.trim(),
       gstin: data.gstin.trim().toUpperCase(),
+      plan,
     };
 
     try {
@@ -116,7 +140,7 @@ function SignupForm() {
         options: {
           // Kept on the account so setup can finish after email confirmation.
           data: { full_name: business.fullName, onboarding: business },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/welcome`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(plan === 'trial' ? '/welcome' : `/welcome?plan=${plan}`)}`,
         },
       });
       if (signUpError) throw new Error(signUpError.message);
@@ -136,7 +160,7 @@ function SignupForm() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Your account was created, but the workspace was not. Sign in to finish setup.');
 
-      window.location.assign('/?welcome=1');
+      window.location.assign(plan === 'trial' ? '/?welcome=1' : `/billing?plan=${plan}&from=signup`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
       setLoading(false);
@@ -186,7 +210,16 @@ function SignupForm() {
       )}
 
       {step === 2 && (
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const invalid = validateBusiness();
+            if (invalid) { setError(invalid); return; }
+            setError('');
+            setStep(3);
+          }}
+        >
           <h2 className="mb-2 font-serif text-2xl text-[var(--fg)]">About your business</h2>
           <Field id="su-company" label="Company name" value={data.companyName} onChange={set('companyName')} placeholder="Acme Real Estate" required autoComplete="organization" />
           <div>
@@ -203,13 +236,55 @@ function SignupForm() {
           <Field id="su-gstin" label="GSTIN" value={data.gstin} onChange={set('gstin')} placeholder="22AAAAA0000A1Z5" hint="Used on invoices. You can add it later in Settings." />
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={() => { setError(''); setStep(1); }} className="cf-btn-secondary flex-1">Back</button>
+            <button type="submit" className="cf-btn-primary flex-[2]">Continue</button>
+          </div>
+        </form>
+      )}
+
+      {step === 3 && (
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <h2 className="mb-1 font-serif text-2xl text-[var(--fg)]">Choose how to start</h2>
+          <p className="text-sm text-[var(--fg-muted)]">You can change plans later from Plan &amp; billing.</p>
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Plan</legend>
+            {[
+              { id: 'trial', name: '3-day free trial', tagline: 'Full workspace for 3 days. No payment details needed.', price: 'Free' },
+              ...(plans.length ? plans : [
+                { id: 'starter', name: 'Starter', tagline: 'Small teams starting with AI calling.', amount_paise: null, purchasable: false },
+                { id: 'growth', name: 'Growth', tagline: 'Growing sales teams with integrations and assignment.', amount_paise: null, purchasable: false },
+                { id: 'enterprise', name: 'Enterprise', tagline: 'Custom limits and onboarding with our team.', amount_paise: null, purchasable: false, contactSales: true },
+              ] as PlanOption[]).map((p) => ({ id: p.id, name: p.name, tagline: p.tagline, price: priceLabel(p) })),
+            ].map((opt) => (
+              <label
+                key={opt.id}
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors ${
+                  plan === opt.id ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]' : 'border-[var(--border)] hover:border-[var(--accent)]/30'
+                }`}
+              >
+                <input type="radio" name="plan" value={opt.id} checked={plan === opt.id} onChange={() => setPlan(opt.id)} className="mt-1 accent-[var(--accent)]" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--fg)]">{opt.name}</span>
+                    <span className="text-xs font-semibold text-[var(--accent)]">{opt.price}</span>
+                  </span>
+                  <span className="mt-0.5 block text-xs text-[var(--fg-muted)]">{opt.tagline}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-[11px] text-[var(--fg-muted)]">
+            {plan === 'trial'
+              ? 'Your workspace is ready as soon as you finish. No card is collected.'
+              : plan === 'enterprise'
+                ? 'Your workspace starts on the 3-day trial while our team sets up Enterprise with you.'
+                : 'Your workspace starts on the 3-day trial. You will be taken to secure payment next; you can also pay later.'}
+          </p>
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={() => { setError(''); setStep(2); }} className="cf-btn-secondary flex-1">Back</button>
             <button type="submit" disabled={loading} className="cf-btn-primary flex-[2]">
-              {loading ? 'Creating your workspace…' : 'Create workspace'}
+              {loading ? 'Creating your workspace…' : plan === 'trial' ? 'Start free trial' : 'Create workspace'}
             </button>
           </div>
-          <p className="text-center text-[11px] text-[var(--fg-muted)]">
-            Your workspace starts on a free trial. No payment details are collected.
-          </p>
         </form>
       )}
 

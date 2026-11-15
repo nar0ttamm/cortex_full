@@ -24,7 +24,11 @@ export default function WelcomePage() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { window.location.assign('/login?next=/welcome'); return 'redirect'; }
-    if (res.ok) { window.location.assign('/?welcome=1'); return 'done'; }
+    if (res.ok) {
+      const plan = new URLSearchParams(window.location.search).get('plan');
+      window.location.assign(plan && ['starter', 'growth', 'enterprise'].includes(plan) ? `/billing?plan=${plan}&from=signup` : '/?welcome=1');
+      return 'done';
+    }
     return { status: res.status, error: data.error as string | undefined };
   };
 

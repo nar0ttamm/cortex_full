@@ -20,6 +20,8 @@ function parseBusinessDetails(raw) {
   if (!value.companyName) return { ok: false, error: 'Enter your company name.' };
   if (!value.industry) return { ok: false, error: 'Select your industry.' };
   if (value.gstin && !/^[0-9A-Z]{15}$/.test(value.gstin)) return { ok: false, error: 'A GSTIN has 15 letters and digits.' };
+  const plan = text(r.plan, 20).toLowerCase();
+  value.plan = ['starter', 'growth', 'enterprise'].includes(plan) ? plan : 'trial';
   return { ok: true, value };
 }
 
@@ -40,10 +42,11 @@ async function provisionWorkspace(userId, details) {
     const tenantId = userId;
     const slug = `${details.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)}-${tenantId.slice(0, 8)}`;
     await client.query(
-      `INSERT INTO tenants (id, name, slug, status, onboarding_completed, plan, industry, address, gstin, trial_ends_at, settings)
-       VALUES ($1, $2, $3, 'active', true, 'starter', $4, $5, $6, NOW() + INTERVAL '3 days', '{}'::jsonb)
+      `INSERT INTO tenants (id, name, slug, status, onboarding_completed, plan, subscription_status, industry, address, gstin, trial_ends_at, settings)
+       VALUES ($1, $2, $3, 'active', true, $7, 'trialing', $4, $5, $6, NOW() + INTERVAL '3 days', $8::jsonb)
        ON CONFLICT (id) DO NOTHING`,
-      [tenantId, details.companyName, slug, details.industry, details.address || null, details.gstin || null]
+      [tenantId, details.companyName, slug, details.industry, details.address || null, details.gstin || null,
+        details.plan, JSON.stringify(details.plan === 'trial' ? {} : { requested_plan: details.plan })]
     );
     const profile = await client.query(
       `INSERT INTO user_profiles (user_id, tenant_id, full_name, phone, role, position, is_active)

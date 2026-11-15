@@ -20,4 +20,5 @@ export type BusinessDetails = {
   industry: string;
   address: string;
   gstin: string;
+  plan?: string;
 };

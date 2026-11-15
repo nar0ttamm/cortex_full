@@ -205,6 +205,8 @@ function isPublicPath(path) {
     '/v1/google-calendar/callback',
     '/v1/google-ads/lead/',
     '/v1/msg91/webhook',
+    '/v1/billing/plans',
+    '/v1/billing/razorpay/webhook',
   ];
   return publicPrefixes.some((p) => path === p || path.startsWith(p));
 }

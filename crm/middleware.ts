@@ -15,6 +15,7 @@ const PROTECTED_PREFIXES = [
   '/team',
   '/projects',
   '/usage',
+  '/billing',
   '/welcome',
   '/reset-password/update',
 ];

@@ -51,6 +51,11 @@ module.exports = {
   metaAppSecret: e(process.env.META_APP_SECRET),
   metaWebhookVerifyToken: e(process.env.META_WEBHOOK_VERIFY_TOKEN),
 
+  // Razorpay — billing stays off until key id and secret are set
+  razorpayKeyId: e(process.env.RAZORPAY_KEY_ID) || null,
+  razorpayKeySecret: e(process.env.RAZORPAY_KEY_SECRET) || null,
+  razorpayWebhookSecret: e(process.env.RAZORPAY_WEBHOOK_SECRET) || null,
+
   inboundWebhookSecret: e(process.env.INBOUND_WEBHOOK_SECRET) || null,
   msg91AuthKey: e(process.env.MSG91_AUTH_KEY) || null,
   msg91EmailDomain: e(process.env.MSG91_EMAIL_DOMAIN) || null,
