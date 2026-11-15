@@ -25,13 +25,13 @@ export function PageHeader({
   eyebrow?: string;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <div className="min-w-0 xl:max-w-xl">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="font-serif text-3xl leading-tight text-[var(--fg)]">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-[var(--fg-muted)]">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

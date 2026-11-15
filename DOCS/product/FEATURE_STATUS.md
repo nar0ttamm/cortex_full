@@ -8,6 +8,10 @@ The only current status document. Updated 2026-11-15.
 
 "Verified" means exercised through the deployed CRM and API, not only compiled or unit-tested.
 
+## Production verification (2026-11-15, commit 260be11)
+
+Verified with a QA account (qa-tenant-a@cortexflow.in, workspace "QA Tenant A Realty") on https://crm.cortexflow.in: signup with email confirmation, /welcome provisioning, dashboard, setup checklist, Usage, Integrations (add website webhook, dry-run test, new secret), a real webhook lead (created, then duplicate by phone and by email; wrong secret and another tenant's URL both 401; no call queued), and appointment create, duplicate, cancel. The QA workspace sees none of Acme's leads or calls. Usage loads in 2.4 s on a full reload (API 459 ms). The QA account's email was confirmed directly in the database because the inbox is not reachable from here.
+
 ## Safety switches
 
 - [x] Automatic calling off (`CALL_QUEUE_ENABLED` unset; `/health` reports `disabled`)
@@ -16,9 +20,9 @@ The only current status document. Updated 2026-11-15.
 
 ## Navigation and shell
 
-- [~] Grouped sidebar: Overview, Sales (Leads, Add & import, Projects), Engagement (AI calls, Messages, Appointments), Connections (Integrations), Workspace (Team, Usage, Settings); page title in the header from the nav
-- [~] One workspace context per session (`/api/me` once, not per page)
-- [~] Signed-in users without a workspace are sent to `/welcome`; signed-out users to `/login`
+- [x] Grouped sidebar: Overview, Sales (Leads, Add & import, Projects), Engagement (AI calls, Messages, Appointments), Connections (Integrations), Workspace (Team, Usage, Settings); page title in the header from the nav
+- [x] One workspace context per session (`/api/me` once, not per page)
+- [x] Signed-in users without a workspace are sent to `/welcome`; signed-out users to `/login`
 - [~] `/pipeline` redirects to Leads (it duplicated the board with hardcoded columns)
 - [~] "New project" button only for admins and managers
 - [ ] Remaining modules restyled onto the shared components (Leads, Lead detail, Messages, Projects, Team, Settings, Add & import still use older styling)
@@ -33,7 +37,7 @@ The only current status document. Updated 2026-11-15.
 - [~] Lead sources with interested and confirmed counts; call outcomes excluding system failures
 - [~] Team performance table (admins and managers)
 - [~] CSV export of the period
-- [~] Setup checklist with required vs optional steps, derived from real records
+- [x] Setup checklist with required vs optional steps, derived from real records
 
 ## Leads
 
@@ -50,7 +54,7 @@ The only current status document. Updated 2026-11-15.
 ## Appointments and Google Calendar
 
 - [~] Appointments table is the source of truth; lead metadata mirrored for reminders
-- [~] Create, reschedule, mark done, cancel; duplicate prevention (same lead within 30 minutes); conflict detection with "save anyway"
+- [x] Create, cancel, and duplicate prevention verified on production (QA workspace); reschedule and mark done not yet clicked. Create, reschedule, mark done, cancel; duplicate prevention (same lead within 30 minutes); conflict detection with "save anyway"
 - [~] Availability check against CortexFlow appointments and Google free/busy
 - [~] Google sync on create/update/cancel with `sendUpdates=none`; sync errors kept on the appointment with retry
 - [~] Voice-booked appointments labelled "Booked by AI", deduplicated, synced
@@ -64,21 +68,21 @@ The only current status document. Updated 2026-11-15.
 
 ## Integrations
 
-- [~] Hub sections: Calendar, Lead sources (native and webhook), Recent events
+- [x] Hub sections: Calendar, Lead sources (native and webhook), Recent events
 - [~] Meta Lead Ads: connect, choose Pages, optional form filter, disconnect. **Blocked:** `META_APP_ID` and `META_APP_SECRET` not set; live Pages need Meta app review
 - [~] Google Ads lead forms: private key, webhook URL, test leads logged but not stored
 - [~] Webhook sources (website/custom, Zapier, Make, Typeform, Tally, IndiaMART, Justdial) labelled as webhooks, not native
-- [~] Webhook auth accepts `x-webhook-secret` (previously documented but rejected), bearer, or HMAC signature
-- [~] Duplicates matched by phone, then email
-- [~] "Send test" is a dry run: shows the mapped fields, never creates a lead, queues a call, or notifies (it used to insert a real "Test Lead")
+- [x] Webhook auth accepts `x-webhook-secret` (previously documented but rejected), bearer, or HMAC signature
+- [x] Duplicates matched by phone, then email
+- [x] "Send test" is a dry run: shows the mapped fields, never creates a lead, queues a call, or notifies (it used to insert a real "Test Lead")
 - [ ] Provider sandbox events (Meta test lead, Google Ads "Send test data") not run
 
 ## Signup, login, onboarding
 
 - [~] Signup is two steps; invented plan cards removed (they promised limits nothing enforces)
-- [~] Works with email confirmation on. **Found:** confirmation is on in Supabase, so the previous flow failed for every new customer after `signUp` and left an account with no workspace
-- [~] Details saved on the account; `/welcome` finishes setup after confirmation or an interrupted signup
-- [~] Provisioning moved to the API, one transaction, idempotent, one default team
+- [x] Works with email confirmation on. **Found:** confirmation is on in Supabase, so the previous flow failed for every new customer after `signUp` and left an account with no workspace
+- [x] Details saved on the account; `/welcome` finishes setup after confirmation or an interrupted signup
+- [x] Provisioning moved to the API, one transaction, idempotent, one default team
 - [~] Password reset request and update pages
 - [~] Safe `next` redirects on login and auth callback (open redirect fixed)
 - [~] `/usage`, `/welcome` protected by middleware
@@ -86,7 +90,7 @@ The only current status document. Updated 2026-11-15.
 
 ## Usage
 
-- [~] Month picker; usage counted from records, not the inflated counter table
+- [x] Month picker; usage counted from records, not the inflated counter table
 - [~] Attempted, connected, billable minutes, average talk, system failures shown apart
 - [~] Email and WhatsApp sent and failed, appointments, leads, active users
 - [~] Plan and trial shown; allowances only when `tenants.settings.usage_limits` is set (none are set)

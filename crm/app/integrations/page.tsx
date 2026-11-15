@@ -194,7 +194,7 @@ export default function IntegrationsPage() {
 
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {error && <ErrorState message={error} onRetry={() => void load()} />}
-        {!canManage && <Notice>You can see connection status. Ask an admin or manager to connect or change integrations.</Notice>}
+        {workspace && !canManage && <Notice>You can see connection status. Ask an admin or manager to connect or change integrations.</Notice>}
 
         {loading ? (
           <div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44" />)}</div>
