@@ -15,6 +15,8 @@ Names only. Values live in Vercel project settings (encrypted). Never commit val
 | `VOICE_SERVICE_URL`, `VOICE_SECRET` | Voice VM. |
 | `CRON_SECRET`, `ADMIN_TOKEN` | Internal routes. |
 | `OPENAI_API_KEY` | Lead intent extraction. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Billing. **Not set**; paid plans stay unavailable. |
+| `RAZORPAY_PRICE_STARTER_PAISE`, `RAZORPAY_PRICE_GROWTH_PAISE` | Price per 30 days in paise. A plan is purchasable only when its price is set. |
 | `MSG91_*` | Not set; email and WhatsApp cannot send. |
 | `CALL_QUEUE_ENABLED`, `DEMO_CALLS_ENABLED` | **Leave unset.** Calling runs only when exactly `true`. |
 | `DATABASE_SSL_REJECT_UNAUTHORIZED` | **Leave unset.** |

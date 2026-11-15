@@ -17,4 +17,8 @@ Applied to the production Supabase project (`list_migrations`). Never reapply an
 | 20261110173650 | phase0_security_consent_usage | `backend/migrations/20261110_phase0_security_consent_usage.sql` |
 | 2026-11-15 | appointments_calendar_performance | `backend/migrations/20261115_appointments_calendar_performance.sql`. Additive only: `google_calendar_tokens.account_email`, `last_error`; `appointments.duration_minutes`, `location`, `created_by`, `source`, `calendar_sync_error`; tenant + time indexes on calls, leads, appointments, integration_logs, activity_logs. |
 
+| 2026-11-15 | acme_failed_call_backup_20261115 | Creates private `archive` schema with the Acme cleanup backups. |
+| 2026-11-15 | index_fk_call_id_columns | Indexes on `call_queue.call_id`, `call_events.call_id`, `appointments.call_id`. |
+| 2026-11-15 | billing | `backend/migrations/20261115_billing.sql`: `tenants.subscription_status`, `current_period_end`; `billing_payments`; `billing_webhook_events`. |
+
 Rollback for the 2026-11-15 migration: drop the added columns and indexes. No data was changed.

@@ -4,7 +4,7 @@ Start with **[product/FEATURE_STATUS.md](product/FEATURE_STATUS.md)**. It is the
 
 | Folder | What it holds |
 |---|---|
-| [product/](product/) | [FEATURE_STATUS.md](product/FEATURE_STATUS.md) (authoritative checklist), [CLIENT_OVERVIEW.md](product/CLIENT_OVERVIEW.md) |
+| [product/](product/) | [FEATURE_STATUS.md](product/FEATURE_STATUS.md) (authoritative checklist), [COMMERCIAL_READINESS.md](product/COMMERCIAL_READINESS.md) (launch readiness and infra recommendations), [CLIENT_OVERVIEW.md](product/CLIENT_OVERVIEW.md) |
 | [architecture/](architecture/) | [SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md), [API_REFERENCE.md](architecture/API_REFERENCE.md), [DATABASE_SCHEMA.md](architecture/DATABASE_SCHEMA.md), [ARCHITECTURE_RECOMMENDATIONS.md](architecture/ARCHITECTURE_RECOMMENDATIONS.md) |
 | [integrations/](integrations/) | [INTEGRATIONS.md](integrations/INTEGRATIONS.md) (lead sources, Meta, Google Ads, Google Calendar), [MSG91.md](integrations/MSG91.md) |
 | [operations/](operations/) | [DEPLOYMENT.md](operations/DEPLOYMENT.md), [ENVIRONMENT_VARIABLES.md](operations/ENVIRONMENT_VARIABLES.md), [MIGRATIONS.md](operations/MIGRATIONS.md), [PERFORMANCE.md](operations/PERFORMANCE.md), [ROLLBACK.md](operations/ROLLBACK.md), [COST_FORECAST.md](operations/COST_FORECAST.md) |

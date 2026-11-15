@@ -25,7 +25,7 @@ Verified with a QA account (qa-tenant-a@cortexflow.in, workspace "QA Tenant A Re
 - [x] Signed-in users without a workspace are sent to `/welcome`; signed-out users to `/login`
 - [~] `/pipeline` redirects to Leads (it duplicated the board with hardcoded columns)
 - [~] "New project" button only for admins and managers
-- [ ] Remaining modules restyled onto the shared components (Leads, Lead detail, Messages, Projects, Team, Settings, Add & import still use older styling)
+- [~] Remaining modules (Leads, Lead detail, Messages, Projects, Team, Settings, Add & import) moved from hardcoded slate/teal to brand tokens; layouts unchanged
 
 ## Dashboard
 
@@ -114,9 +114,7 @@ Verified with a QA account (qa-tenant-a@cortexflow.in, workspace "QA Tenant A Re
 - [~] Fixed: cross-tenant appointment writes, `create-event` updating any appointment by id, open redirect, executives seeing all calls
 - [ ] Least-privilege database role (API still connects as owner and bypasses RLS)
 
-## Acme Real Estate cleanup
 
-- [ ] Awaiting approval. Proposal in the release notes: 118,255 failed `calls` rows and 118,241 failed or retry `call_queue` rows, all on two test leads, no dependent transcripts, events, analytics, or appointments
 
 ## Landing
 
@@ -125,3 +123,30 @@ Verified with a QA account (qa-tenant-a@cortexflow.in, workspace "QA Tenant A Re
 ## Documentation
 
 - [x] `DOCS/` reorganized into product, architecture, integrations, operations, security, archive; one index and one status file
+
+## Acme Real Estate cleanup (approved 2026-11-15)
+
+- [x] Removed 118,255 failed `calls` rows (HTTP 502 / fetch failed / aborted, no provider id, no talk time, no transcripts, events, analytics, or appointments) and 118,241 failed or pending-retry `call_queue` rows, all on two test leads
+- [x] Backups: `archive.acme_failed_calls_20261115`, `archive.acme_failed_queue_20261115`, `archive.acme_tenant_usage_20261115` (not exposed to the API roles)
+- [x] Kept: 15 leads, 10 real completed calls (3 appointment booked, 2 not interested, 1 callback, 2 unknown, 2 technical failure); the call stuck in "initiating" since June is now a system failure
+- [x] Usage counters for Sep–Nov 2026 recomputed from remaining calls (0 attempts); other tenants untouched
+
+## Plans and billing
+
+- [~] Signup step 3: 3-day free trial (default, no payment) or Starter / Growth / Enterprise; plan passed from the landing site
+- [~] Trial creates the workspace and goes straight to the dashboard; paid plans create the workspace on trial and open Plan & billing
+- [~] Razorpay orders, Checkout signature verification, idempotent signed webhook, `billing_payments` ledger, `tenants.subscription_status` / `current_period_end`. **Blocked:** no Razorpay account, keys, or prices yet; buttons say payment is not live
+- [ ] Trial and period expiry enforced on calling and features
+
+## Brand
+
+- [~] New light and dark logos and favicon in the CRM and landing site (trimmed of padding); CRM swaps logos with dark mode
+
+## Voice service (pipecat-server)
+
+- [~] Code fixes, compiled but not run (VM down, Telnyx balance low): pooled tool client, tool timeout with honest fallback, background memory writes, retried result delivery, unanswered and failed-before-answer calls reported, silent calls hung up, token-based stream URL, Telnyx webhooks rejected without a verification key
+- [ ] Live call test after the VM is back
+
+## Email and WhatsApp provider
+
+- [x] MSG91 is the only provider in code; the unused `resend` package was removed from the CRM. `RESEND_API_KEY` remains on the CRM Vercel project and can be deleted
