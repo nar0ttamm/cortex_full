@@ -3,12 +3,15 @@ const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
 const { seesAllLeads } = require('../services/leadAccess');
 const { parseDashboardRange } = require('../services/dateRange');
+const { callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
 
 const router = Router();
 
 function visibility(alias, seesAllParam, userParam) {
   return ` AND ($${seesAllParam}::boolean OR ${alias}.assigned_to IS NULL OR ${alias}.assigned_to = (SELECT id FROM user_profiles WHERE user_id = $${userParam} AND tenant_id = ${alias}.tenant_id LIMIT 1))`;
 }
+
+const INTERESTED = `('interested', 'appointment_scheduled', 'confirmed')`;
 
 router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   const range = parseDashboardRange(req.query.from, req.query.to);
@@ -18,92 +21,116 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   const seesAll = seesAllLeads(req.role);
   const params = [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), seesAll, req.userId || null];
   const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${visibility('l', 4, 5)}`;
+  const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${visibility('l', 4, 5)}`;
+  const visibleOnly = `l.tenant_id = $1${visibility('l', 4, 5)}`;
 
-  const totals = await db.query(
-    `SELECT
-       COUNT(*)::int AS total,
-       COUNT(*) FILTER (WHERE l.status = 'new')::int AS new_leads,
-       COUNT(*) FILTER (WHERE l.assigned_to IS NOT NULL)::int AS assigned,
-       COUNT(*) FILTER (WHERE l.assigned_to IS NULL)::int AS unassigned,
-       COUNT(*) FILTER (WHERE l.status IN ('interested', 'appointment_scheduled', 'confirmed'))::int AS interested,
-       COUNT(*) FILTER (WHERE l.status = 'not_interested')::int AS not_interested,
-       COUNT(*) FILTER (WHERE l.status = 'confirmed')::int AS confirmed
-     FROM leads l
-     WHERE ${leadWhere}`,
-    params
-  );
-
-  const sources = await db.query(
-    `SELECT COALESCE(NULLIF(l.source, ''), 'Direct') AS source, COUNT(*)::int AS count
-     FROM leads l
-     WHERE ${leadWhere}
-     GROUP BY 1
-     ORDER BY count DESC
-     LIMIT 8`,
-    params
-  );
-
-  const statuses = await db.query(
-    `SELECT COALESCE(NULLIF(l.status, ''), 'new') AS status, COUNT(*)::int AS count
-     FROM leads l
-     WHERE ${leadWhere}
-     GROUP BY 1
-     ORDER BY count DESC`,
-    params
-  );
-
-  const callWhere = `c.tenant_id = $1 AND COALESCE(c.started_at, c.created_at) >= $2 AND COALESCE(c.started_at, c.created_at) < $3${visibility('l', 4, 5)}`;
-  const calls = await db.query(
-    `SELECT
-       COUNT(*)::int AS made,
-       COUNT(*) FILTER (WHERE c.status IN ('completed', 'ended'))::int AS completed
-     FROM calls c
-     JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
-     WHERE ${callWhere}`,
-    params
-  );
-  const outcomes = await db.query(
-    `SELECT COALESCE(NULLIF(c.outcome, ''), 'unknown') AS outcome, COUNT(*)::int AS count
-     FROM calls c
-     JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
-     WHERE ${callWhere}
-     GROUP BY 1
-     ORDER BY count DESC
-     LIMIT 12`,
-    params
-  );
-
-  let appointments = 0;
-  try {
-    const appointmentResult = await db.query(
-      `SELECT COUNT(*)::int AS total
-       FROM appointments a
-       JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
-       WHERE a.tenant_id = $1 AND a.scheduled_at >= $2 AND a.scheduled_at < $3${visibility('l', 4, 5)}`,
-      params
-    );
-    appointments = appointmentResult.rows[0]?.total || 0;
-  } catch (err) {
-    console.warn('[dashboard] appointments skipped:', err.message);
-  }
-
-  let team = [];
-  if (seesAll) {
-    const teamResult = await db.query(
-      `SELECT COALESCE(up.full_name, 'Unassigned') AS name, COUNT(*)::int AS leads
+  const [totals, sources, statuses, calls, outcomes, queue, appointments, attention, team] = await Promise.all([
+    db.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE l.status = 'new')::int AS new_leads,
+         COUNT(*) FILTER (WHERE l.assigned_to IS NOT NULL)::int AS assigned,
+         COUNT(*) FILTER (WHERE l.assigned_to IS NULL)::int AS unassigned,
+         COUNT(*) FILTER (WHERE l.status IN ${INTERESTED})::int AS interested,
+         COUNT(*) FILTER (WHERE l.status = 'not_interested')::int AS not_interested,
+         COUNT(*) FILTER (WHERE l.status = 'confirmed')::int AS confirmed
        FROM leads l
-       LEFT JOIN user_profiles up ON up.id = l.assigned_to
+       WHERE ${leadWhere}`,
+      params
+    ),
+    db.query(
+      `SELECT COALESCE(NULLIF(l.source, ''), 'Direct') AS source,
+              COUNT(*)::int AS count,
+              COUNT(*) FILTER (WHERE l.status IN ${INTERESTED})::int AS interested,
+              COUNT(*) FILTER (WHERE l.status = 'confirmed')::int AS confirmed
+       FROM leads l
        WHERE ${leadWhere}
        GROUP BY 1
-       ORDER BY leads DESC
+       ORDER BY count DESC
+       LIMIT 8`,
+      params
+    ),
+    db.query(
+      `SELECT COALESCE(NULLIF(l.status, ''), 'new') AS status, COUNT(*)::int AS count
+       FROM leads l
+       WHERE ${leadWhere}
+       GROUP BY 1
+       ORDER BY count DESC`,
+      params
+    ),
+    db.query(
+      `SELECT ${callAggregateSql('c')}
+       FROM calls c
+       JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+       WHERE ${callWhere}`,
+      params
+    ),
+    db.query(
+      `SELECT COALESCE(NULLIF(c.outcome, ''), 'unknown') AS outcome, COUNT(*)::int AS count
+       FROM calls c
+       JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+       WHERE ${callWhere} AND LOWER(COALESCE(c.status, '')) <> 'failed'
+       GROUP BY 1
+       ORDER BY count DESC
        LIMIT 12`,
       params
-    );
-    team = teamResult.rows;
-  }
+    ),
+    db.query(
+      `SELECT COUNT(*)::int AS queued
+       FROM call_queue q
+       JOIN leads l ON l.id = q.lead_id AND l.tenant_id = q.tenant_id
+       WHERE q.tenant_id = $1 AND q.status IN ('queued', 'retry_scheduled')${visibility('l', 4, 5)}
+         AND $2::timestamptz IS NOT NULL AND $3::timestamptz IS NOT NULL`,
+      params
+    ),
+    db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE a.scheduled_at >= $2 AND a.scheduled_at < $3)::int AS in_range,
+         COUNT(*) FILTER (WHERE a.scheduled_at >= NOW() AND a.scheduled_at < NOW() + INTERVAL '7 days'
+                            AND COALESCE(a.status, 'scheduled') NOT IN ('cancelled', 'completed'))::int AS upcoming_week
+       FROM appointments a
+       JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
+       WHERE a.tenant_id = $1${visibility('l', 4, 5)}`,
+      params
+    ).catch((err) => {
+      console.warn('[dashboard] appointments skipped:', err.message);
+      return { rows: [{ in_range: 0, upcoming_week: 0 }] };
+    }),
+    db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE l.assigned_to IS NULL AND l.created_at < NOW() - INTERVAL '24 hours'
+                            AND COALESCE(l.status, 'new') NOT IN ('not_interested', 'closed', 'confirmed'))::int AS stale_unassigned,
+         COUNT(*) FILTER (WHERE COALESCE(l.status, 'new') = 'new' AND l.created_at < NOW() - INTERVAL '24 hours'
+                            AND NOT EXISTS (SELECT 1 FROM calls c WHERE c.lead_id = l.id AND LOWER(COALESCE(c.status, '')) <> 'failed'))::int AS uncontacted,
+         COUNT(*) FILTER (WHERE l.metadata->>'needs_project_assignment' = 'true')::int AS needs_project
+       FROM leads l
+       WHERE ${visibleOnly} AND $2::timestamptz IS NOT NULL AND $3::timestamptz IS NOT NULL`,
+      params
+    ),
+    seesAll
+      ? db.query(
+        `SELECT COALESCE(up.full_name, 'Unassigned') AS name,
+                up.id AS profile_id,
+                COUNT(*)::int AS leads,
+                COUNT(*) FILTER (WHERE l.status IN ${INTERESTED})::int AS interested,
+                COUNT(*) FILTER (WHERE l.status = 'confirmed')::int AS confirmed
+         FROM leads l
+         LEFT JOIN user_profiles up ON up.id = l.assigned_to
+         WHERE ${leadWhere}
+         GROUP BY up.id, up.full_name
+         ORDER BY leads DESC
+         LIMIT 12`,
+        params
+      )
+      : Promise.resolve({ rows: [] }),
+  ]);
 
   const row = totals.rows[0] || {};
   const total = row.total || 0;
+  const callMetrics = normalizeCallMetrics(calls.rows[0]);
+  const apptRow = appointments.rows[0] || {};
+  const attentionRow = attention.rows[0] || {};
+
   return res.json({
     from: range.from,
     to: range.to,
@@ -119,14 +146,23 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
       conversion_rate: total > 0 ? Math.round(((row.confirmed || 0) / total) * 1000) / 10 : 0,
     },
     calls: {
-      made: calls.rows[0]?.made || 0,
-      completed: calls.rows[0]?.completed || 0,
+      ...callMetrics,
+      queued: queue.rows[0]?.queued || 0,
+      // Kept for older CRM builds; equals attempted, never includes system failures.
+      made: callMetrics.attempted,
       outcomes: outcomes.rows,
     },
-    appointments,
+    appointments: apptRow.in_range || 0,
+    appointments_upcoming_week: apptRow.upcoming_week || 0,
+    attention: {
+      stale_unassigned: attentionRow.stale_unassigned || 0,
+      uncontacted: attentionRow.uncontacted || 0,
+      needs_project: attentionRow.needs_project || 0,
+      system_failed_calls: callMetrics.system_failed,
+    },
     sources: sources.rows,
     statuses: statuses.rows,
-    team,
+    team: team.rows,
   });
 }));
 

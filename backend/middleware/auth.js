@@ -6,8 +6,44 @@
  * Production fails closed when secrets are missing.
  */
 
+const crypto = require('crypto');
 const config = require('../config');
 const db = require('../db');
+
+// Identity only (who owns the token). Tenant and role are read from the DB on
+// every request so permission changes apply immediately.
+const TOKEN_CACHE_MS = 60 * 1000;
+const TOKEN_CACHE_MAX = 500;
+const tokenCache = new Map();
+
+function tokenExpiryMs(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function cachedUser(token) {
+  const key = crypto.createHash('sha256').update(token).digest('hex');
+  const hit = tokenCache.get(key);
+  if (hit && hit.until > Date.now()) return { key, user: hit.user };
+  if (hit) tokenCache.delete(key);
+  return { key, user: null };
+}
+
+function rememberUser(key, token, user) {
+  const exp = tokenExpiryMs(token);
+  const until = Math.min(Date.now() + TOKEN_CACHE_MS, exp || Date.now() + TOKEN_CACHE_MS);
+  if (until <= Date.now()) return;
+  if (tokenCache.size >= TOKEN_CACHE_MAX) tokenCache.delete(tokenCache.keys().next().value);
+  const meta = user.user_metadata || {};
+  tokenCache.set(key, {
+    user: { id: user.id, email: user.email || null, user_metadata: { full_name: meta.full_name, onboarding: meta.onboarding } },
+    until,
+  });
+}
 
 function isProduction() {
   return process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
@@ -30,12 +66,13 @@ async function resolveTenantForUser(userId) {
       tenantId: row.tenant_id || userId,
       role: row.role || 'executive',
       isActive: row.is_active !== false,
+      hasProfile: true,
     };
   }
   // Legacy owner: tenant id was created as the auth user id.
   // Do not read auth.users.raw_user_meta_data.tenant_id here — that value
   // diverged from user_profiles and caused CRM 403 Tenant mismatch.
-  return { tenantId: userId, role: 'admin', isActive: true };
+  return { tenantId: userId, role: 'admin', isActive: true, hasProfile: false };
 }
 
 /**
@@ -58,19 +95,24 @@ async function requireUser(req, res, next) {
   }
 
   try {
-    const resp = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        apikey: anonKey,
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!resp.ok) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
-    }
-    const user = await resp.json();
-    if (!user?.id) {
-      return res.status(401).json({ error: 'Invalid session' });
+    const cached = cachedUser(token);
+    let user = cached.user;
+    if (!user) {
+      const resp = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: anonKey,
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        return res.status(401).json({ error: 'Invalid or expired session' });
+      }
+      user = await resp.json();
+      if (!user?.id) {
+        return res.status(401).json({ error: 'Invalid session' });
+      }
+      rememberUser(cached.key, token, user);
     }
 
     const membership = await resolveTenantForUser(user.id);
@@ -80,6 +122,8 @@ async function requireUser(req, res, next) {
 
     req.userId = user.id;
     req.userEmail = user.email || null;
+    req.userMetadata = user.user_metadata || {};
+    req.hasProfile = membership.hasProfile;
     req.tenantId = membership.tenantId;
     req.role = membership.role;
 

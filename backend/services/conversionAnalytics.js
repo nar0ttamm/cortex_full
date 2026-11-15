@@ -12,7 +12,8 @@ function median(values) {
 
 function calledLead(lead) {
   const cs = String(lead.ai_call_status || lead.metadata?.ai_call_status || '').toLowerCase();
-  if (cs.includes('completed') || cs.includes('done') || cs.includes('fail')) return true;
+  // A failed dial request never reached the lead, so it is not contact.
+  if (cs.includes('completed') || cs.includes('done')) return true;
   if (lead.call_initiated || lead.metadata?.call_initiated) return true;
   if (lead.first_call_at) return true;
   return false;

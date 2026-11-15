@@ -28,7 +28,9 @@ function getPool() {
     pool = new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: sslConfig(),
-      max: 1, // Vercel serverless: minimize connections
+      // Session-mode pooler (port 5432) has a small client limit shared by all
+      // serverless instances, so keep this low.
+      max: 2,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000
     });

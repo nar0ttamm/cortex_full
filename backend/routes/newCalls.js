@@ -10,6 +10,8 @@ const { trackCallOutcome } = require('../services/usageTracker');
 const { scheduleRetry, updateQueueStatus, canAttemptLead } = require('../services/callQueueService');
 const { startOutboundCall, StartCallError } = require('../services/startOutboundCall');
 const { requireVoiceSecret } = require('../middleware/auth');
+const { seesAllLeads } = require('../services/leadAccess');
+const { ACTIVE_STATUSES, callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
 
 // Outcomes that should NOT trigger a retry
 const NO_RETRY_OUTCOMES = new Set([
@@ -378,7 +380,7 @@ router.post('/calls/result', requireVoiceSecret, asyncHandler(async (req, res) =
 }));
 
 // GET /v1/calls/:tenantId/summary — active call count from `calls` table (source of truth for live status)
-router.get('/calls/:tenantId/summary', asyncHandler(async (req, res) => {
+router.get('/calls/:tenantId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/summary', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId || String(req.params.tenantId || '').trim();
   if (req.tenantId && req.params.tenantId && req.params.tenantId !== req.tenantId) {
     return res.status(403).json({ error: 'Tenant mismatch' });
@@ -403,42 +405,102 @@ router.get('/calls/:tenantId/summary', asyncHandler(async (req, res) => {
 
 // GET /v1/calls/:tenantId
 // List calls for a tenant (reads from calls table)
-router.get('/calls/:tenantId', asyncHandler(async (req, res) => {
+router.get('/calls/:tenantId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId || String(req.params.tenantId || '').trim();
   if (req.tenantId && req.params.tenantId && req.params.tenantId !== req.tenantId) {
     return res.status(403).json({ error: 'Tenant mismatch' });
   }
-  const { limit = 50, status, lead_id: leadIdRaw } = req.query;
-  const leadId = typeof leadIdRaw === 'string' ? leadIdRaw.trim() : leadIdRaw;
+  const { status, view = 'all', q } = req.query;
+  const leadIdRaw = req.query.lead_id;
+  const leadId = typeof leadIdRaw === 'string' ? leadIdRaw.trim() : '';
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 
-  let query = `
-    SELECT c.*, l.name as lead_name, l.phone as lead_phone,
-           ct.summary, ct.full_transcript
-    FROM calls c
-    LEFT JOIN leads l ON c.lead_id = l.id
-    LEFT JOIN call_transcripts ct ON c.id = ct.call_id
-    WHERE c.tenant_id = $1
-  `;
   const params = [tenantId];
-
-  if (status) {
-    query += ` AND c.status = $${params.length + 1}`;
-    params.push(typeof status === 'string' ? status.trim() : status);
+  let where = `c.tenant_id = $1`;
+  if (!seesAllLeads(req.role) && req.userId) {
+    params.push(req.userId);
+    where += ` AND (l.assigned_to IS NULL OR l.assigned_to = (SELECT id FROM user_profiles WHERE user_id = $${params.length} AND tenant_id = c.tenant_id LIMIT 1))`;
   }
-
   if (leadId) {
-    query += ` AND c.lead_id = $${params.length + 1}`;
     params.push(leadId);
+    where += ` AND c.lead_id = $${params.length}`;
+  }
+  if (typeof q === 'string' && q.trim()) {
+    params.push(`%${q.trim().slice(0, 80)}%`);
+    where += ` AND (l.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`;
+  }
+  const scopeWhere = where;
+  const scopeParams = [...params];
+
+  if (view === 'calls') where += ` AND LOWER(COALESCE(c.status, '')) <> 'failed'`;
+  else if (view === 'failed') where += ` AND LOWER(COALESCE(c.status, '')) = 'failed'`;
+  else if (view === 'live') where += ` AND LOWER(COALESCE(c.status, '')) = ANY($${params.push(ACTIVE_STATUSES)}::text[])`;
+  if (typeof status === 'string' && status.trim()) {
+    params.push(status.trim());
+    where += ` AND c.status = $${params.length}`;
   }
 
-  query += ` ORDER BY c.created_at DESC LIMIT $${params.length + 1}`;
-  params.push(parseInt(limit, 10));
+  const listParams = [...params, limit + 1, offset];
+  const [list, totals] = await Promise.all([
+    db.query(
+      `SELECT c.id, c.tenant_id, c.lead_id, c.phone, c.status, c.outcome, c.duration_seconds,
+              c.error_message, c.started_at, c.ended_at, c.created_at, c.updated_at, c.project_id,
+              l.name AS lead_name, l.phone AS lead_phone, ct.summary
+       FROM calls c
+       LEFT JOIN leads l ON c.lead_id = l.id AND l.tenant_id = c.tenant_id
+       LEFT JOIN call_transcripts ct ON c.id = ct.call_id
+       WHERE ${where}
+       ORDER BY c.created_at DESC
+       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+      listParams
+    ),
+    db.query(
+      `SELECT ${callAggregateSql('c')}
+       FROM calls c
+       LEFT JOIN leads l ON c.lead_id = l.id AND l.tenant_id = c.tenant_id
+       WHERE ${scopeWhere}`,
+      scopeParams
+    ),
+  ]);
 
-  const result = await db.query(query, params);
-  if (process.env.NODE_ENV !== 'production') {
-    console.log('[calls:list]', { tenantId, count: result.rows.length, status: status || 'all' });
+  const hasMore = list.rows.length > limit;
+  const calls = hasMore ? list.rows.slice(0, limit) : list.rows;
+  return res.json({
+    calls,
+    count: calls.length,
+    offset,
+    limit,
+    has_more: hasMore,
+    totals: normalizeCallMetrics(totals.rows[0]),
+  });
+}));
+
+// GET /v1/calls/:tenantId/:callId — one call with its transcript
+router.get('/calls/:tenantId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/:callId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', asyncHandler(async (req, res) => {
+  const tenantId = req.tenantId || String(req.params.tenantId || '').trim();
+  if (req.tenantId && req.params.tenantId !== req.tenantId) {
+    return res.status(403).json({ error: 'Tenant mismatch' });
   }
-  return res.json({ calls: result.rows, count: result.rows.length });
+  const result = await db.query(
+    `SELECT c.*, l.name AS lead_name, l.phone AS lead_phone, l.assigned_to,
+            ct.summary, ct.full_transcript
+     FROM calls c
+     LEFT JOIN leads l ON c.lead_id = l.id AND l.tenant_id = c.tenant_id
+     LEFT JOIN call_transcripts ct ON c.id = ct.call_id
+     WHERE c.tenant_id = $1 AND c.id = $2`,
+    [tenantId, req.params.callId]
+  );
+  const call = result.rows[0];
+  if (!call) return res.status(404).json({ error: 'Call not found' });
+  if (!seesAllLeads(req.role) && call.assigned_to) {
+    const me = await db.query('SELECT id FROM user_profiles WHERE user_id = $1 AND tenant_id = $2', [req.userId, tenantId]);
+    if (String(me.rows[0]?.id || '') !== String(call.assigned_to)) {
+      return res.status(404).json({ error: 'Call not found' });
+    }
+  }
+  delete call.assigned_to;
+  return res.json({ call });
 }));
 
 module.exports = router;

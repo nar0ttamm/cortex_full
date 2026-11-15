@@ -119,9 +119,6 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
     console.warn('[startOutboundCall] call_brief build failed:', briefErr.message);
   }
 
-  void trackUsage(tenantId, 'calls_attempted').catch(() => {});
-  if (isDemo) void trackUsage(tenantId, 'demo_calls_used').catch(() => {});
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
 
@@ -162,6 +159,9 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
       `UPDATE calls SET status = 'dialing', updated_at = NOW() WHERE id = $1`,
       [callId]
     );
+    // Only dials the voice service accepted are usage; pre-dial failures are not.
+    void trackUsage(tenantId, 'calls_attempted').catch(() => {});
+    if (isDemo) void trackUsage(tenantId, 'demo_calls_used').catch(() => {});
     await db.query(
       `UPDATE leads
        SET metadata   = COALESCE(metadata, '{}') || '{"call_initiated":true}'::jsonb,
