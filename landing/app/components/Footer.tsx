@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CONTACT_EMAIL, CRM_URL, NAV_LINKS } from "../lib/site";
-import { CalendarMark, ExcelMark, GmailMark, SheetsMark, WhatsAppMark } from "./BrandMarks";
+import { CalendarMark, GmailMark, PhoneMark, WhatsAppMark } from "./BrandMarks";
 import { Logo } from "./Logo";
 
 export function Footer() {
@@ -15,7 +15,7 @@ export function Footer() {
               conversation history — designed for teams that answer every lead.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              {[WhatsAppMark, GmailMark, CalendarMark, SheetsMark, ExcelMark].map((Mark, i) => (
+              {[WhatsAppMark, GmailMark, CalendarMark, PhoneMark].map((Mark, i) => (
                 <span key={i} className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-white">
                   <Mark className="h-4 w-4" />
                 </span>

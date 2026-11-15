@@ -40,7 +40,7 @@ export function NotificationToast() {
                 <p className="text-xs font-bold text-white/80 mb-0.5">Appointment Booked</p>
                 <p className="text-sm font-semibold text-white truncate">{t.name}</p>
                 {t.appointmentDate && (
-                  <p className="text-xs text-slate-300 mt-0.5">
+                  <p className="text-xs text-[var(--fg-muted)] mt-0.5">
                     {new Date(t.appointmentDate).toLocaleString(undefined, {
                       dateStyle: 'medium',
                       timeStyle: 'short',
@@ -52,13 +52,13 @@ export function NotificationToast() {
               <>
                 <p className="text-xs font-bold text-[var(--accent)] mb-0.5">New Lead</p>
                 <p className="text-sm font-semibold text-white truncate">{t.name}</p>
-                <p className="text-xs text-slate-400">{t.phone}</p>
+                <p className="text-xs text-[var(--fg-muted)]">{t.phone}</p>
               </>
             )}
           </div>
           <button
             onClick={() => dismissToast(t.id)}
-            className="shrink-0 text-slate-500 hover:text-slate-300 transition-colors mt-0.5"
+            className="shrink-0 text-[var(--fg-muted)] hover:text-[var(--fg-muted)] transition-colors mt-0.5"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

@@ -71,7 +71,7 @@ function statusBadge(status: string) {
   if (s === 'ringing' || s === 'active' || s === 'answered') return 'text-amber-700 dark:text-amber-400';
   if (s === 'completed' || s === 'ended') return 'text-emerald-700 dark:text-emerald-400';
   if (s === 'initiating' || s === 'dialing') return 'text-sky-700 dark:text-sky-400';
-  return 'text-slate-600 dark:text-slate-400';
+  return 'text-[var(--fg-muted)]';
 }
 
 export default function LeadDetailPage() {
@@ -214,14 +214,14 @@ export default function LeadDetailPage() {
     const s = status?.toLowerCase() || '';
     if (s.includes('new')) return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800';
     if (s.includes('not_interested') || s.includes('not interested')) return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800';
-    if (s.includes('interested')) return 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-900/20 dark:text-teal-400 dark:border-teal-800';
+    if (s.includes('interested')) return 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40';
     if (s.includes('scheduled') || s.includes('appointment')) return 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-400 dark:border-violet-800';
-    if (s.includes('closed')) return 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600';
+    if (s.includes('closed')) return 'bg-[var(--bg)] text-[var(--fg)] border-[var(--border)]';
     return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-900/20 dark:text-sky-400 dark:border-sky-800';
   };
 
   const backAction = (
-    <Link href="/leads" className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium transition-colors">
+    <Link href="/leads" className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-warm)] hover:bg-[var(--bg-warm)] text-[var(--fg-muted)] rounded-lg text-xs font-medium transition-colors">
       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
       </svg>
@@ -230,20 +230,20 @@ export default function LeadDetailPage() {
   );
 
   const SectionTitle = ({ label }: { label: string }) => (
-    <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-      <span className="w-1 h-4 bg-teal-500 rounded-full" />
+    <h2 className="text-xs font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-4 flex items-center gap-2">
+      <span className="w-1 h-4 bg-[var(--accent)] rounded-full" />
       {label}
     </h2>
   );
 
   const Field = ({ label, value }: { label: string; value?: string | null }) => (
     <div>
-      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-sm text-slate-800 dark:text-slate-100 font-medium">{value || '—'}</p>
+      <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">{label}</p>
+      <p className="text-sm text-[var(--fg)] font-medium">{value || '—'}</p>
     </div>
   );
 
-  const card = 'bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5 sm:p-6';
+  const card = 'bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 sm:p-6';
 
   if (loading) {
     return (
@@ -252,11 +252,11 @@ export default function LeadDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 animate-pulse">
             <div className="lg:col-span-2 space-y-4">
               {[160, 120, 200].map(h => (
-                <div key={h} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5" style={{ minHeight: h }}>
-                  <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full w-32 mb-5" />
+                <div key={h} className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5" style={{ minHeight: h }}>
+                  <div className="h-3 bg-[var(--bg-warm)] rounded-full w-32 mb-5" />
                   <div className="grid grid-cols-2 gap-4">
                     {[1, 2, 3, 4].map(i => (
-                      <div key={i}><div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full w-16 mb-2" /><div className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full w-28" /></div>
+                      <div key={i}><div className="h-2 bg-[var(--bg-warm)] rounded-full w-16 mb-2" /><div className="h-3 bg-[var(--bg-warm)] rounded-full w-28" /></div>
                     ))}
                   </div>
                 </div>
@@ -264,10 +264,10 @@ export default function LeadDetailPage() {
             </div>
             <div className="space-y-4">
               {[120, 100].map(h => (
-                <div key={h} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5" style={{ minHeight: h }}>
-                  <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mb-4" />
+                <div key={h} className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5" style={{ minHeight: h }}>
+                  <div className="h-3 bg-[var(--bg-warm)] rounded-full w-24 mb-4" />
                   <div className="space-y-3">
-                    {[1, 2, 3].map(i => <div key={i} className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full" />)}
+                    {[1, 2, 3].map(i => <div key={i} className="h-2 bg-[var(--bg-warm)] rounded-full" />)}
                   </div>
                 </div>
               ))}
@@ -282,8 +282,8 @@ export default function LeadDetailPage() {
     return (
       <AppShell title="Lead" actions={backAction}>
         <div className="p-6 text-center">
-          <p className="text-slate-500 text-sm">{error || 'Lead not found'}</p>
-          <Link href="/leads" className="text-teal-600 text-sm underline mt-2 inline-block">Back to Leads</Link>
+          <p className="text-[var(--fg-muted)] text-sm">{error || 'Lead not found'}</p>
+          <Link href="/leads" className="text-[var(--accent)] text-sm underline mt-2 inline-block">Back to Leads</Link>
         </div>
       </AppShell>
     );
@@ -315,9 +315,9 @@ export default function LeadDetailPage() {
                 <Field label="Email" value={lead.email} />
                 <Field label="Source" value={lead.source} />
                 <div className="sm:col-span-2">
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Inquiry</p>
-                  <div className="bg-slate-50 dark:bg-slate-700 rounded-xl border border-slate-100 dark:border-slate-600 px-4 py-3">
-                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{lead.inquiry || '—'}</p>
+                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">Inquiry</p>
+                  <div className="bg-[var(--bg)] rounded-xl border border-[var(--border)] px-4 py-3">
+                    <p className="text-sm text-[var(--fg)] leading-relaxed">{lead.inquiry || '—'}</p>
                   </div>
                 </div>
               </div>
@@ -328,14 +328,14 @@ export default function LeadDetailPage() {
               <SectionTitle label="Status" />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Lead Status</p>
+                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">Lead Status</p>
                   <span className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(lead.status || '')}`}>
                     {lead.status || 'New'}
                   </span>
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">AI Call</p>
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">AI Call</p>
+                  <p className="text-sm font-medium text-[var(--fg)]">
                     {lead.ai_call_status || 'Not called yet'}
                   </p>
                 </div>
@@ -351,14 +351,14 @@ export default function LeadDetailPage() {
               <SectionTitle label="Call History" />
               {callsLoading ? (
                 <div className="space-y-2 animate-pulse">
-                  {[1, 2].map(i => <div key={i} className="h-8 bg-slate-100 dark:bg-slate-700 rounded-xl" />)}
+                  {[1, 2].map(i => <div key={i} className="h-8 bg-[var(--bg-warm)] rounded-xl" />)}
                 </div>
               ) : leadCalls.length === 0 ? (
-                <p className="text-xs text-slate-400 py-2">No calls made yet for this lead.</p>
+                <p className="text-xs text-[var(--fg-muted)] py-2">No calls made yet for this lead.</p>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-600">
+                <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 uppercase tracking-wide">
+                    <thead className="bg-[var(--bg)] text-[var(--fg-muted)] uppercase tracking-wide">
                       <tr>
                         <th className="px-3 py-2.5">Date &amp; Time</th>
                         <th className="px-3 py-2.5">Status</th>
@@ -366,10 +366,10 @@ export default function LeadDetailPage() {
                         <th className="px-3 py-2.5">Notes</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
+                    <tbody className="divide-y divide-[var(--border)]">
                       {leadCalls.map((c) => (
-                        <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
-                          <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <tr key={c.id} className="hover:bg-[var(--bg-warm)] transition-colors">
+                          <td className="px-3 py-2.5 text-[var(--fg-muted)] whitespace-nowrap">
                             {c.created_at ? new Date(c.created_at).toLocaleString() : '—'}
                           </td>
                           <td className={`px-3 py-2.5 font-semibold transition-colors duration-300 ${statusBadge(c.status)}`}>
@@ -378,10 +378,10 @@ export default function LeadDetailPage() {
                             )}
                             {labelForCallDbStatus(c.status)}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-500 dark:text-slate-400 hidden sm:table-cell">
+                          <td className="px-3 py-2.5 text-[var(--fg-muted)] hidden sm:table-cell">
                             {fmtDuration(c.duration_seconds) || '—'}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" title={c.summary || c.error_message || ''}>
+                          <td className="px-3 py-2.5 text-[var(--fg-muted)] max-w-xs truncate" title={c.summary || c.error_message || ''}>
                             {c.summary || (c.error_message ? <span className="text-red-500">{c.error_message}</span> : '—')}
                           </td>
                         </tr>
@@ -390,7 +390,7 @@ export default function LeadDetailPage() {
                   </table>
                 </div>
               )}
-              <Link href="/calls" className="inline-block mt-3 text-xs font-semibold text-teal-600 dark:text-teal-400 hover:underline">
+              <Link href="/calls" className="inline-block mt-3 text-xs font-semibold text-[var(--accent)] hover:underline">
                 View all calls →
               </Link>
             </div>
@@ -408,15 +408,15 @@ export default function LeadDetailPage() {
                       >
                         <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold mt-0.5 ${
                           line.speaker === 'ai'
-                            ? 'bg-teal-500 text-white'
-                            : 'bg-slate-200 dark:bg-slate-600 text-slate-700 dark:text-slate-200'
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-[var(--bg-warm)] text-[var(--fg)]'
                         }`}>
                           {line.speaker === 'ai' ? 'AI' : (lead.name?.charAt(0)?.toUpperCase() || 'L')}
                         </div>
                         <div className={`max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                           line.speaker === 'ai'
-                            ? 'bg-teal-50 dark:bg-teal-900/20 text-teal-900 dark:text-teal-100 rounded-tl-sm'
-                            : 'bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-tr-sm'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] rounded-tl-sm'
+                            : 'bg-[var(--bg-warm)] text-[var(--fg)] rounded-tr-sm'
                         }`}>
                           {line.text}
                         </div>
@@ -424,14 +424,14 @@ export default function LeadDetailPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="bg-slate-50 dark:bg-slate-700 rounded-xl border border-slate-100 dark:border-slate-600 px-4 py-4">
-                    <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">{lead.call_transcript}</p>
+                  <div className="bg-[var(--bg)] rounded-xl border border-[var(--border)] px-4 py-4">
+                    <p className="text-xs text-[var(--fg)] whitespace-pre-wrap leading-relaxed">{lead.call_transcript}</p>
                   </div>
                 )}
                 {lead.call_result && (
-                  <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
-                    <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Outcome</p>
-                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{formatCallOutcome(lead.call_result)}</p>
+                  <div className="mt-4 pt-4 border-t border-[var(--border)]">
+                    <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">Outcome</p>
+                    <p className="text-sm font-semibold text-[var(--fg)]">{formatCallOutcome(lead.call_result)}</p>
                     {(lead.appointment_requested === true || (lead as any).metadata?.appointment_requested === true) && (
                       <p className="mt-2 text-xs font-medium text-violet-700 dark:text-violet-300">
                         Appointment booked — check the Appointments page.
@@ -454,13 +454,13 @@ export default function LeadDetailPage() {
                   onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleAddNote(); }}
                   placeholder="Add a note… (Ctrl+Enter to save)"
                   rows={3}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 resize-none"
+                  className="w-full px-3.5 py-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-xl text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]/40 resize-none"
                 />
                 <div className="flex justify-end mt-2">
                   <button
                     onClick={handleAddNote}
                     disabled={!noteText.trim() || addingNote}
-                    className="px-4 py-1.5 bg-teal-500 hover:bg-teal-600 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-40"
+                    className="px-4 py-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-40"
                   >
                     {addingNote ? 'Saving…' : 'Add Note'}
                   </button>
@@ -468,17 +468,17 @@ export default function LeadDetailPage() {
               </div>
 
               {notes.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-4">No notes yet</p>
+                <p className="text-xs text-[var(--fg-muted)] text-center py-4">No notes yet</p>
               ) : (
                 <div className="space-y-2">
                   {[...notes].reverse().map(note => (
                     <div key={note.id} className="bg-amber-50 dark:bg-amber-900/15 border border-amber-100 dark:border-amber-900/30 rounded-xl px-4 py-3 group relative">
-                      <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap">{note.text}</p>
+                      <p className="text-sm text-[var(--fg)] leading-relaxed whitespace-pre-wrap">{note.text}</p>
                       <div className="flex items-center justify-between mt-2">
-                        <p className="text-[10px] text-slate-400">{note.author} · {timeAgo(note.timestamp)}</p>
+                        <p className="text-[10px] text-[var(--fg-muted)]">{note.author} · {timeAgo(note.timestamp)}</p>
                         <button
                           onClick={() => handleDeleteNote(note.id)}
-                          className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-all"
+                          className="opacity-0 group-hover:opacity-100 text-[var(--fg-muted)] hover:text-red-500 transition-all"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -502,17 +502,17 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-500 mt-1 shrink-0 shadow-sm shadow-sky-200" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Lead Created</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{new Date(lead.timestamp).toLocaleString()}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Lead Created</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{new Date(lead.timestamp).toLocaleString()}</p>
                     </div>
                   </li>
                 )}
                 {lead.ai_call_status && lead.ai_call_status !== 'Pending' && (
                   <li className="flex items-start gap-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-teal-500 mt-1 shrink-0 shadow-sm shadow-teal-200" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] mt-1 shrink-0 shadow-sm shadow-teal-200" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">AI Call Made</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{lead.ai_call_status}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">AI Call Made</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{lead.ai_call_status}</p>
                     </div>
                   </li>
                 )}
@@ -520,8 +520,8 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1 shrink-0 shadow-sm shadow-amber-200" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Callback requested</p>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs font-semibold text-[var(--fg)]">Callback requested</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">
                         {(lead.next_action_at || lead.callback_time)
                           ? new Date(lead.next_action_at || lead.callback_time || '').toLocaleString()
                           : 'Time not extracted'}
@@ -533,8 +533,8 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-violet-500 mt-1 shrink-0 shadow-sm shadow-violet-200" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Appointment Scheduled</p>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs font-semibold text-[var(--fg)]">Appointment Scheduled</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">
                         {lead.appointment_date ? new Date(lead.appointment_date).toLocaleString() : ''}
                       </p>
                     </div>
@@ -544,8 +544,8 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1 shrink-0" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Human follow-up recommended</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{lead.temperature || 'Qualified lead'}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Human follow-up recommended</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{lead.temperature || 'Qualified lead'}</p>
                     </div>
                   </li>
                 )}
@@ -553,8 +553,8 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-slate-300 mt-1 shrink-0" />
                     <div>
-                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Last Updated</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{new Date(lead.last_update).toLocaleString()}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Last Updated</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{new Date(lead.last_update).toLocaleString()}</p>
                     </div>
                   </li>
                 )}
@@ -570,19 +570,19 @@ export default function LeadDetailPage() {
                 </div>
               )}
               {callActionOk && (
-                <div className="mb-3 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-900/20 px-3 py-2 text-xs text-teal-800 dark:text-teal-200">
+                <div className="mb-3 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent)]">
                   {callActionOk}
                 </div>
               )}
               <div className="space-y-2">
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[var(--fg-muted)]">
                   {lead.project_name ? `Project: ${lead.project_name}` : 'No project selected'}
                 </p>
                 <button
                   type="button"
                   onClick={handleStartAiCall}
                   disabled={startingCall || Boolean(lead.needs_project_assignment)}
-                  className="w-full flex items-center justify-between px-4 py-3 bg-slate-900 dark:bg-slate-700 border border-slate-700 dark:border-slate-600 rounded-xl text-sm font-semibold text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-4 py-3 bg-[var(--bg-ink)] border border-[var(--border)] rounded-xl text-sm font-semibold text-white hover:opacity-90 transition-colors disabled:opacity-50"
                 >
                   {startingCall ? 'Connecting…' : 'Start AI Call'}
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -590,8 +590,8 @@ export default function LeadDetailPage() {
                   </svg>
                 </button>
                 {/* Manual notifications */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-700">
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Send Notification</p>
+                <div className="pt-2 border-t border-[var(--border)]">
+                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">Send Notification</p>
                   <div className="flex flex-col gap-1.5">
                     {lead.appointment_status === 'Scheduled' && (
                       <button
@@ -618,7 +618,7 @@ export default function LeadDetailPage() {
 
                 <Link
                   href="/communications"
-                  className="flex items-center justify-between px-4 py-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800 rounded-xl text-sm font-semibold text-teal-700 dark:text-teal-400 hover:bg-teal-100 dark:hover:bg-teal-900/30 transition-colors group"
+                  className="flex items-center justify-between px-4 py-3 bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-xl text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors group"
                 >
                   Communications
                   <svg className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">

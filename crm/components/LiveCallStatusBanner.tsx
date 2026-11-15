@@ -54,29 +54,29 @@ export function LiveCallStatusBanner({ activeCall, latestCallStatus, className =
       : phaseKey === 'answered'
         ? 'bg-emerald-500'
         : phaseKey === 'ongoing' || phaseKey === 'active'
-          ? 'bg-teal-500'
+          ? 'bg-[var(--accent)]'
           : phaseKey === 'dialing' || phaseKey === 'initiating'
             ? 'bg-sky-500'
             : 'bg-violet-500';
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-600 bg-white dark:bg-slate-800 shadow-sm ${className}`}
+      className={`relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-sm ${className}`}
     >
       <div className={`h-1 ${bar} animate-pulse`} />
       <div className="px-4 py-3 flex items-start gap-3">
         <span className="relative flex h-3 w-3 mt-1">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-60" />
-          <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500" />
+          <span className="relative inline-flex rounded-full h-3 w-3 bg-[var(--accent)]" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{text}</p>
+          <p className="text-sm font-bold text-[var(--fg)]">{text}</p>
           {detail ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate" title={detail}>
+            <p className="text-xs text-[var(--fg-muted)] mt-0.5 truncate" title={detail}>
               {detail}
             </p>
           ) : null}
-          <p className="text-[10px] text-slate-400 mt-1">Live · refreshes automatically</p>
+          <p className="text-[10px] text-[var(--fg-muted)] mt-1">Live · refreshes automatically</p>
         </div>
       </div>
     </div>

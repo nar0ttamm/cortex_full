@@ -15,7 +15,7 @@ import { PricingCarousel } from "./components/PricingCarousel";
 import { ScrollReveal } from "./components/ScrollReveal";
 import { SectionReveal } from "./components/SectionReveal";
 import { UseCases } from "./components/UseCases";
-import { CalendarMark, GmailMark, SheetsMark, WhatsAppMark } from "./components/BrandMarks";
+import { CalendarMark, GmailMark, PhoneMark, WhatsAppMark } from "./components/BrandMarks";
 import { IconArrow } from "./components/icons";
 import { CONTACT_EMAIL } from "./lib/site";
 
@@ -58,7 +58,7 @@ export default function Home() {
               <ScrollReveal delay={240}>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <span className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Works with</span>
-                  {[WhatsAppMark, GmailMark, CalendarMark, SheetsMark].map((Mark, i) => (
+                  {[WhatsAppMark, GmailMark, CalendarMark, PhoneMark].map((Mark, i) => (
                     <span key={i} className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-white">
                       <Mark className="h-5 w-5" />
                     </span>

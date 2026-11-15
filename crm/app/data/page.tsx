@@ -171,21 +171,21 @@ export default function DataManagementPage() {
     }
   };
 
-  const inputCls = "w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 transition-all text-sm text-slate-700 placeholder-slate-400 outline-none bg-white";
+  const inputCls = "w-full px-4 py-2.5 border border-[var(--border)] rounded-xl focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]/40 transition-all text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none bg-[var(--bg-elevated)]";
 
   return (
     <AppShell title="Data Management">
       <div className="p-4 sm:p-6 lg:p-8 max-w-4xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {/* Import */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5 hover:shadow-md transition-shadow">
+          <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
             <div className="w-10 h-10 bg-sky-50 border border-sky-100 rounded-xl flex items-center justify-center mb-4">
               <svg className="w-5 h-5 text-sky-500" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1">Import Data</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">CSV or Excel — name & phone required</p>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Import Data</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-3">CSV or Excel — name & phone required</p>
             <label className="block cursor-pointer mb-2">
               <span className={`inline-flex items-center gap-2 px-4 py-2 bg-sky-500 text-white rounded-xl text-xs font-semibold hover:bg-sky-600 transition-colors ${importing ? 'opacity-50' : ''}`}>
                 {importing ? 'Importing...' : 'Choose File'}
@@ -202,42 +202,42 @@ export default function DataManagementPage() {
           </div>
 
           {/* Export */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5 hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 bg-teal-50 border border-teal-100 rounded-xl flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-teal-500" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+          <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-xl flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1">Export Data</h2>
-            <p className="text-xs text-slate-500 mb-2">Download all leads as a CSV file</p>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Export Data</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-2">Download all leads as a CSV file</p>
             {leadCount !== null && (
-              <p className="text-[11px] font-medium text-teal-700 bg-teal-50 border border-teal-100 rounded-lg px-2.5 py-1.5 mb-3">
+              <p className="text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-lg px-2.5 py-1.5 mb-3">
                 {leadCount} lead{leadCount !== 1 ? 's' : ''} will be included
               </p>
             )}
-            <button onClick={handleExport} disabled={exporting} className="px-4 py-2 bg-teal-500 text-white rounded-xl text-xs font-semibold hover:bg-teal-600 disabled:opacity-50 transition-colors">
+            <button onClick={handleExport} disabled={exporting} className="px-4 py-2 bg-[var(--accent)] text-white rounded-xl text-xs font-semibold hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors">
               {exporting ? 'Exporting...' : 'Export CSV'}
             </button>
           </div>
 
           {/* Manual Entry */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5 hover:shadow-md transition-shadow">
+          <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
             <div className="w-10 h-10 bg-violet-50 border border-violet-100 rounded-xl flex items-center justify-center mb-4">
               <svg className="w-5 h-5 text-violet-500" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1">Manual Entry</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">Add a single lead manually</p>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Manual Entry</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-4">Add a single lead manually</p>
             <button onClick={() => setShowManualForm(!showManualForm)} className="px-4 py-2 bg-violet-500 text-white rounded-xl text-xs font-semibold hover:bg-violet-600 transition-colors">
               {showManualForm ? 'Cancel' : 'Add Lead'}
             </button>
           </div>
 
           {/* Tips */}
-          <div className="bg-gradient-to-br from-slate-50 to-teal-50/50 dark:from-slate-800 dark:to-teal-950/30 rounded-2xl border border-slate-200/80 dark:border-slate-600 p-5">
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-2">Data tips</h2>
-            <ul className="text-xs text-slate-600 dark:text-slate-400 space-y-2 list-disc list-inside leading-relaxed">
+          <div className="bg-gradient-to-br from-slate-50 to-teal-50/50 rounded-2xl border border-[var(--border)] p-5">
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-2">Data tips</h2>
+            <ul className="text-xs text-[var(--fg-muted)] space-y-2 list-disc list-inside leading-relaxed">
               <li>Use E.164 phone numbers (+country) for best deduplication.</li>
               <li>Export includes current snapshot — refresh the page after imports.</li>
               <li>Integrations tab can feed leads automatically from ads and forms.</li>
@@ -247,36 +247,36 @@ export default function DataManagementPage() {
 
         {/* Manual form */}
         {showManualForm && (
-          <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm p-5 sm:p-6">
-            <h2 className="text-sm font-bold text-slate-800 mb-5 flex items-center gap-2">
-              <span className="w-1 h-4 bg-teal-500 rounded-full" />
+          <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 sm:p-6">
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-5 flex items-center gap-2">
+              <span className="w-1 h-4 bg-[var(--accent)] rounded-full" />
               Add New Lead
             </h2>
             <form onSubmit={handleManualSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Name *</label>
+                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Name *</label>
                 <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className={inputCls} placeholder="Full name" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Phone *</label>
+                  <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Phone *</label>
                   <input type="tel" required value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className={inputCls} placeholder="+91 XXXXX XXXXX" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Email</label>
+                  <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Email</label>
                   <input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className={inputCls} placeholder="email@example.com" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Inquiry *</label>
+                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Inquiry *</label>
                 <textarea required value={formData.inquiry} onChange={(e) => setFormData({ ...formData, inquiry: e.target.value })} rows={3} className={inputCls} placeholder="What is the lead interested in?" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Source</label>
+                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Source</label>
                 <input type="text" value={formData.source} onChange={(e) => setFormData({ ...formData, source: e.target.value })} className={inputCls} />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Project</label>
+                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Project</label>
                 <select
                   value={formData.project_id}
                   onChange={(e) => setFormData({ ...formData, project_id: e.target.value })}
@@ -289,8 +289,8 @@ export default function DataManagementPage() {
                 </select>
               </div>
               <div className="flex gap-3 pt-1">
-                <button type="submit" className="px-5 py-2.5 bg-teal-500 text-white rounded-xl text-sm font-semibold hover:bg-teal-600 shadow-sm transition-colors">Add Lead</button>
-                <button type="button" onClick={() => setShowManualForm(false)} className="px-5 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-medium hover:bg-slate-200 transition-colors">Cancel</button>
+                <button type="submit" className="px-5 py-2.5 bg-[var(--accent)] text-white rounded-xl text-sm font-semibold hover:bg-[var(--accent-hover)] shadow-sm transition-colors">Add Lead</button>
+                <button type="button" onClick={() => setShowManualForm(false)} className="px-5 py-2.5 bg-[var(--bg-warm)] text-[var(--fg-muted)] rounded-xl text-sm font-medium hover:bg-[var(--bg-warm)] transition-colors">Cancel</button>
               </div>
             </form>
           </div>

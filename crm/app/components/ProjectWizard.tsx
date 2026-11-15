@@ -252,7 +252,7 @@ export function ProjectWizard({ open, onClose, onCreated }: Props) {
                         className="sr-only"
                       />
                       <div className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${data.teamId === team.id ? 'border-[var(--accent)] bg-[var(--accent)]' : 'border-[var(--border)]'}`}>
-                        {data.teamId === team.id && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        {data.teamId === team.id && <div className="h-1.5 w-1.5 rounded-full bg-[var(--bg-elevated)]" />}
                       </div>
                       <span className="flex-1 text-sm font-medium">{team.name}</span>
                       {team.member_count != null && (

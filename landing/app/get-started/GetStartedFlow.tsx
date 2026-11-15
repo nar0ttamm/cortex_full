@@ -59,19 +59,24 @@ const GOALS = [
 
 const PLANS = [
   {
+    id: "trial",
+    name: "3-day free trial",
+    tagline: "Full workspace for 3 days. No card needed.",
+  },
+  {
     id: "starter",
     name: "Starter",
-    tagline: "Compact teams turning the lights on.",
+    tagline: "Small teams starting with AI calling.",
   },
   {
     id: "growth",
     name: "Growth",
-    tagline: "The default for scaling sales floors.",
+    tagline: "Assignment, integrations, and calendar booking.",
   },
   {
     id: "enterprise",
     name: "Enterprise",
-    tagline: "Custom routing, SSO, and a named partner.",
+    tagline: "Custom limits and onboarding with our team.",
   },
 ];
 
@@ -79,7 +84,7 @@ export function GetStartedFlow() {
   const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState("Real Estate");
   const [goal, setGoal] = useState("both");
-  const [plan, setPlan] = useState("growth");
+  const [plan, setPlan] = useState("trial");
 
   const signupHref = useMemo(() => {
     const params = new URLSearchParams({ industry, goal, plan });

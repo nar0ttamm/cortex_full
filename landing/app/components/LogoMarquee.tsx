@@ -1,37 +1,17 @@
-import {
-  CalendarMark,
-  CsvMark,
-  DriveMark,
-  ExcelMark,
-  GmailMark,
-  OutlookMark,
-  PhoneMark,
-  SheetsMark,
-  SlackMark,
-  TeamsMark,
-  TelnyxMark,
-  WhatsAppMark,
-  ZapierMark,
-} from "./BrandMarks";
+import { CalendarMark, CsvMark, GmailMark, PhoneMark, TelnyxMark, WhatsAppMark, ZapierMark } from "./BrandMarks";
 import { IconChart, IconLayers, IconUsers } from "./icons";
 
 const ITEMS = [
   { label: "WhatsApp", Icon: WhatsAppMark },
-  { label: "Gmail", Icon: GmailMark },
+  { label: "Email", Icon: GmailMark },
   { label: "Google Calendar", Icon: CalendarMark },
-  { label: "Google Sheets", Icon: SheetsMark },
-  { label: "Excel", Icon: ExcelMark },
-  { label: "Outlook", Icon: OutlookMark },
-  { label: "Google Drive", Icon: DriveMark },
   { label: "Voice", Icon: PhoneMark },
-  { label: "CSV import", Icon: CsvMark },
-  { label: "Slack", Icon: SlackMark },
-  { label: "Teams", Icon: TeamsMark },
-  { label: "Zapier", Icon: ZapierMark },
   { label: "Telnyx", Icon: TelnyxMark },
+  { label: "CSV import", Icon: CsvMark },
+  { label: "Zapier", Icon: ZapierMark },
   { label: "Pipeline", Icon: IconChart },
   { label: "CRM desk", Icon: IconLayers },
-  { label: "Team inbox", Icon: IconUsers },
+  { label: "Team assignment", Icon: IconUsers },
 ];
 
 export function LogoMarquee() {
@@ -39,7 +19,7 @@ export function LogoMarquee() {
   return (
     <section className="border-y border-[var(--border)] bg-[var(--bg-elevated)] py-6">
       <p className="mb-4 text-center text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--fg-muted)]">
-        Works with the stack your floor already uses
+        Channels and tools CortexFlow connects
       </p>
       <div className="overflow-hidden">
         <div className="flex w-max animate-marquee items-center gap-3 px-4 hover:[animation-play-state:paused]">

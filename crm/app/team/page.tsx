@@ -200,7 +200,7 @@ export default function TeamPage() {
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
         )}
 
-        <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800/60 rounded-xl w-fit">
+        <div className="flex gap-1 p-1 bg-[var(--bg-warm)] rounded-xl w-fit">
           {([
             { id: 'teams', label: `Teams (${teams.length})` },
             { id: 'people', label: `People (${users.length})` },
@@ -210,8 +210,8 @@ export default function TeamPage() {
               onClick={() => { setActiveTab(tab.id); setSelectedTeamId(null); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === tab.id
-                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--fg)] dark:text-white shadow-sm'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
               }`}
             >
               {tab.label}

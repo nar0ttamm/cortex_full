@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarMark, GmailMark, SheetsMark, WhatsAppMark } from "./BrandMarks";
+import { CalendarMark, GmailMark, PhoneMark, WhatsAppMark } from "./BrandMarks";
 import { Logo } from "./Logo";
 
 export function AuthShell({
@@ -30,7 +30,7 @@ export function AuthShell({
         </div>
         <div className="relative z-10 my-auto max-w-md">{aside}</div>
         <div className="relative z-10 flex items-center gap-2">
-          {[WhatsAppMark, GmailMark, CalendarMark, SheetsMark].map((Mark, i) => (
+          {[WhatsAppMark, GmailMark, CalendarMark, PhoneMark].map((Mark, i) => (
             <span key={i} className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-white">
               <Mark className="h-4 w-4" />
             </span>
