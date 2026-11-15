@@ -1,438 +1,325 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
+import { Page, PageHeader, Section, Badge, EmptyState, ErrorState, Notice, Segmented, Skeleton } from '../components/ui';
+import { getBackendAuthHeaders } from '@/lib/backendAuth';
 
-interface AppointmentLead {
-  id: string;
-  name: string;
-  phone: string;
-  email?: string;
-  appointment_date: string;
-  appointment_status: string;
+const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+
+type Appointment = {
+  id?: string;
+  lead_id: string;
+  lead_name: string;
+  lead_phone: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  title?: string;
+  notes?: string | null;
+  location?: string | null;
   status: string;
-  inquiry?: string;
-  ai_call_status?: string;
+  source?: string;
+  on_google_calendar?: boolean;
+  calendar_sync_error?: string | null;
+  legacy?: boolean;
+};
+
+type LeadOption = { id: string; name: string; phone: string };
+type View = 'upcoming' | 'past' | 'cancelled';
+type Availability = { conflicts: { lead_name: string; scheduled_at: string }[]; google: { connected: boolean; busy: unknown[]; needs_reconnect?: boolean }; available: boolean };
+
+function toLocalInput(date: Date) {
+  const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function dayKey(iso: string) {
+  return new Date(iso).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+}
 
-function isSameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
+function timeRange(a: Appointment) {
+  const s = new Date(a.scheduled_at);
+  const e = new Date(s.getTime() + (a.duration_minutes || 60) * 60000);
+  const fmt = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return `${fmt(s)} – ${fmt(e)}`;
+}
+
+async function api(path: string, init?: RequestInit) {
+  const res = await fetch(`${API}${path}`, { ...init, headers: { ...(await getBackendAuthHeaders()), ...(init?.headers || {}) }, cache: 'no-store' });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(body.error || `Request failed (${res.status})`) as Error & { conflicts?: unknown[] };
+    err.conflicts = body.conflicts;
+    throw err;
+  }
+  return body;
 }
 
 export default function AppointmentsPage() {
-  const [leads, setLeads] = useState<AppointmentLead[]>([]);
+  const [items, setItems] = useState<Appointment[]>([]);
+  const [calendarConnected, setCalendarConnected] = useState<boolean | null>(null);
+  const [calendarNeedsReconnect, setCalendarNeedsReconnect] = useState(false);
+  const [view, setView] = useState<View>('upcoming');
   const [loading, setLoading] = useState(true);
-  const [today] = useState(new Date());
-  const [viewMonth, setViewMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [selectedLead, setSelectedLead] = useState<AppointmentLead | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Appointment | 'new' | null>(null);
+  const [leads, setLeads] = useState<LeadOption[]>([]);
+  const [form, setForm] = useState({ lead_id: '', when: '', duration: 60, location: '', notes: '' });
+  const [availability, setAvailability] = useState<Availability | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => { fetchLeads(); }, []);
-
-  const fetchLeads = async () => {
+  const load = useCallback(async () => {
+    setError(null);
     try {
-      setLoading(true);
-      const res = await fetch('/api/crm-data?action=leads');
-      if (!res.ok) return;
-      const data = await res.json();
-      const all: any[] = data.leads || [];
-      const appts = all.filter((l: any) => {
-        const m = l.metadata || {};
-        const apptDate = m.appointment_date ?? l.appointment_date;
-        const apptStatus = m.appointment_status ?? l.appointment_status;
-        return apptDate && apptStatus && apptStatus !== 'Not Scheduled';
-      }).map((l: any) => {
-        const m = l.metadata || {};
-        return {
-          id: l.id,
-          name: l.name,
-          phone: l.phone,
-          email: l.email,
-          appointment_date: m.appointment_date ?? l.appointment_date,
-          appointment_status: m.appointment_status ?? l.appointment_status,
-          status: l.status,
-          inquiry: l.inquiry,
-          ai_call_status: m.ai_call_status ?? l.ai_call_status,
-        } as AppointmentLead;
-      });
-      setLeads(appts);
-
-      // auto-select today if has appointments, else first upcoming
-      const todayAppts = appts.filter(a => isSameDay(new Date(a.appointment_date), today));
-      if (todayAppts.length > 0) {
-        setSelectedDate(today);
-      } else {
-        const future = appts
-          .filter(a => new Date(a.appointment_date) >= today)
-          .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime());
-        if (future.length > 0) {
-          const first = new Date(future[0].appointment_date);
-          setSelectedDate(first);
-          setViewMonth(new Date(first.getFullYear(), first.getMonth(), 1));
-        }
-      }
+      const [list, cal] = await Promise.all([api('/v1/appointments'), api('/v1/google-calendar/status').catch(() => null)]);
+      setItems([...(list.appointments || []), ...(list.legacy || [])]);
+      setCalendarConnected(cal ? Boolean(cal.connected) : null);
+      setCalendarNeedsReconnect(Boolean(cal?.needs_reconnect));
     } catch (e) {
-      console.error(e);
+      setError(e instanceof Error ? e.message : 'Could not load appointments.');
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const openNew = async () => {
+    setEditing('new');
+    setFormError(null);
+    setAvailability(null);
+    const start = new Date(Date.now() + 86400000);
+    start.setMinutes(0, 0, 0);
+    setForm({ lead_id: '', when: toLocalInput(start), duration: 60, location: '', notes: '' });
+    if (!leads.length) {
+      const res = await fetch('/api/crm-data?action=leads', { cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      setLeads((body.leads || []).map((l: { id: string; name: string; phone: string }) => ({ id: l.id, name: l.name, phone: l.phone })));
+    }
   };
 
-  // Map date-string → appointments
-  const apptMap = useMemo(() => {
-    const map = new Map<string, AppointmentLead[]>();
-    leads.forEach(l => {
-      const key = new Date(l.appointment_date).toDateString();
-      const arr = map.get(key) || [];
-      arr.push(l);
-      map.set(key, arr);
-    });
-    return map;
-  }, [leads]);
-
-  // Build calendar grid
-  const calDays = useMemo(() => {
-    const year = viewMonth.getFullYear();
-    const month = viewMonth.getMonth();
-    const firstDay = new Date(year, month, 1).getDay(); // 0-6
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: (Date | null)[] = Array(firstDay).fill(null);
-    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
-    // pad to 6 rows
-    while (cells.length % 7 !== 0) cells.push(null);
-    return cells;
-  }, [viewMonth]);
-
-  const selectedAppts = useMemo(() => {
-    if (!selectedDate) return [];
-    return apptMap.get(selectedDate.toDateString()) || [];
-  }, [selectedDate, apptMap]);
-
-  const prevMonth = () => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1));
-  const nextMonth = () => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1));
-
-  const STATUS_COLOR: Record<string, string> = {
-    Scheduled:  'bg-violet-50 text-violet-700 border-violet-200',
-    Confirmed:  'bg-teal-50 text-teal-700 border-teal-200',
-    Completed:  'bg-slate-50 text-slate-600 border-slate-200',
-    Cancelled:  'bg-red-50 text-red-700 border-red-200',
+  const openEdit = (a: Appointment) => {
+    setEditing(a);
+    setFormError(null);
+    setAvailability(null);
+    setForm({ lead_id: a.lead_id, when: toLocalInput(new Date(a.scheduled_at)), duration: a.duration_minutes || 60, location: a.location || '', notes: a.notes || '' });
   };
 
-  const actions = (
-    <button onClick={fetchLeads} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-medium transition-colors">
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-      </svg>
-      Refresh
-    </button>
-  );
+  useEffect(() => {
+    if (!editing || !form.when) return;
+    const t = setTimeout(() => {
+      const start = new Date(form.when).toISOString();
+      const exclude = editing !== 'new' && editing.id ? `&exclude=${editing.id}` : '';
+      api(`/v1/appointments/availability?start=${encodeURIComponent(start)}&duration_minutes=${form.duration}${exclude}`)
+        .then(setAvailability)
+        .catch(() => setAvailability(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [editing, form.when, form.duration]);
 
-  if (loading) {
-    return (
-      <AppShell title="Appointments" actions={actions}>
-        <div className="flex items-center justify-center h-64">
-          <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-        </div>
-      </AppShell>
-    );
-  }
+  const save = async (allowConflict = false) => {
+    if (!editing) return;
+    if (editing === 'new' && !form.lead_id) { setFormError('Choose a lead.'); return; }
+    if (!form.when) { setFormError('Choose a date and time.'); return; }
+    setSaving(true);
+    setFormError(null);
+    try {
+      const payload = {
+        scheduled_at: new Date(form.when).toISOString(),
+        duration_minutes: form.duration,
+        location: form.location,
+        notes: form.notes,
+        allow_conflict: allowConflict,
+      };
+      const result = editing === 'new'
+        ? await api('/v1/appointments', { method: 'POST', body: JSON.stringify({ ...payload, lead_id: form.lead_id }) })
+        : await api(`/v1/appointments/${editing.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      const cal = result.calendar;
+      setNotice(
+        result.duplicate ? 'This lead already has an appointment at that time, so no new one was created.'
+          : cal?.synced ? 'Saved and added to Google Calendar.'
+            : cal?.reason === 'not_connected' ? 'Saved. Connect Google Calendar to see appointments there too.'
+              : cal?.reason === 'needs_reconnect' ? 'Saved in CortexFlow. Google Calendar needs to be reconnected.'
+                : cal?.error ? `Saved in CortexFlow. Google Calendar did not accept it: ${cal.error}` : 'Saved.'
+      );
+      setEditing(null);
+      await load();
+    } catch (e) {
+      const err = e as Error & { conflicts?: unknown[] };
+      setFormError(err.conflicts?.length ? 'This overlaps another appointment. Pick another time, or save anyway.' : err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const act = async (a: Appointment, action: 'cancel' | 'complete' | 'sync') => {
+    if (!a.id) return;
+    if (action === 'cancel' && !window.confirm(`Cancel the appointment with ${a.lead_name}? It will also be removed from Google Calendar.`)) return;
+    setError(null);
+    try {
+      if (action === 'cancel') await api(`/v1/appointments/${a.id}/cancel`, { method: 'POST' });
+      if (action === 'complete') await api(`/v1/appointments/${a.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
+      if (action === 'sync') {
+        const r = await api(`/v1/appointments/${a.id}/sync`, { method: 'POST' });
+        setNotice(r.calendar?.synced ? 'Added to Google Calendar.' : `Google Calendar did not accept it${r.calendar?.error ? `: ${r.calendar.error}` : '.'}`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The change was not saved.');
+    }
+  };
+
+  const now = Date.now();
+  const filtered = useMemo(() => items
+    .filter((a) => {
+      if (view === 'cancelled') return a.status === 'cancelled';
+      if (a.status === 'cancelled') return false;
+      const t = new Date(a.scheduled_at).getTime();
+      return view === 'upcoming' ? t >= now - 3600000 && a.status !== 'completed' : t < now - 3600000 || a.status === 'completed';
+    })
+    .sort((x, y) => (view === 'upcoming' ? 1 : -1) * (new Date(x.scheduled_at).getTime() - new Date(y.scheduled_at).getTime())), [items, view, now]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, Appointment[]>();
+    for (const a of filtered) {
+      const k = dayKey(a.scheduled_at);
+      map.set(k, [...(map.get(k) || []), a]);
+    }
+    return [...map.entries()];
+  }, [filtered]);
+
+  const counts = {
+    upcoming: items.filter((a) => a.status !== 'cancelled' && a.status !== 'completed' && new Date(a.scheduled_at).getTime() >= now - 3600000).length,
+    cancelled: items.filter((a) => a.status === 'cancelled').length,
+  };
 
   return (
-    <AppShell title="Appointments" actions={actions}>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
-        <div className="flex flex-col xl:flex-row gap-6 xl:gap-8 xl:items-start">
+    <AppShell>
+      <Page>
+        <PageHeader
+          title="Appointments"
+          description="Site visits and meetings booked by the AI or your team."
+          actions={<button type="button" onClick={() => void openNew()} className="cf-btn-primary !px-4 !py-2 text-sm">New appointment</button>}
+        />
 
-          {/* Calendar — larger on wide screens */}
-          <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/70 dark:border-slate-700 shadow-md shadow-slate-200/40 dark:shadow-none overflow-hidden w-full xl:w-[min(100%,52rem)] xl:shrink-0 ring-1 ring-slate-100/80 dark:ring-slate-700/50">
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-slate-700 bg-gradient-to-br from-teal-50/90 via-white to-violet-50/50 dark:from-slate-900 dark:via-slate-800 dark:to-teal-950/30">
-              <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <div className="text-center">
-                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">
-                  {MONTHS[viewMonth.getMonth()]} {viewMonth.getFullYear()}
-                </p>
-                <p className="text-xs text-slate-400 dark:text-slate-500">{leads.length} appointment{leads.length !== 1 ? 's' : ''} total</p>
-              </div>
-              <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
+        {calendarConnected === false && (
+          <Notice>Google Calendar is not connected, so appointments stay in CortexFlow only. <Link href="/integrations#calendar" className="font-semibold underline">Connect Google Calendar</Link></Notice>
+        )}
+        {calendarNeedsReconnect && (
+          <Notice tone="warn">Google Calendar access expired. New appointments are saved here but not on Google. <Link href="/integrations#calendar" className="font-semibold underline">Reconnect</Link></Notice>
+        )}
+        {notice && <Notice tone="success">{notice}</Notice>}
+        {error && <ErrorState message={error} onRetry={() => void load()} />}
 
-            {/* Day labels */}
-            <div className="grid grid-cols-7 border-b border-slate-100 dark:border-slate-700">
-              {DAYS.map(d => (
-                <div key={d} className="py-2.5 sm:py-3 text-center text-[10px] sm:text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wide">
-                  {d}
+        <Segmented<View>
+          label="Appointment view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'upcoming', label: 'Upcoming', count: counts.upcoming },
+            { value: 'past', label: 'Past and completed' },
+            { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+          ]}
+        />
+
+        {editing && (
+          <Section title={editing === 'new' ? 'New appointment' : `Reschedule · ${editing.lead_name}`}>
+            <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(false); }}>
+              {editing === 'new' && (
+                <div className="sm:col-span-2">
+                  <label htmlFor="ap-lead" className="mb-1 block text-xs font-semibold text-[var(--fg)]">Lead</label>
+                  <select id="ap-lead" required value={form.lead_id} onChange={(e) => setForm((f) => ({ ...f, lead_id: e.target.value }))} className="cf-input">
+                    <option value="">Choose a lead…</option>
+                    {leads.map((l) => <option key={l.id} value={l.id}>{l.name} · {l.phone}</option>)}
+                  </select>
                 </div>
-              ))}
-            </div>
-
-            {/* Grid */}
-            <div className="grid grid-cols-7 p-3 sm:p-4 gap-1.5 sm:gap-2 bg-slate-50/40 dark:bg-slate-900/20">
-              {calDays.map((date, i) => {
-                if (!date) return <div key={i} />;
-                const key = date.toDateString();
-                const dayAppts = apptMap.get(key) || [];
-                const isToday = isSameDay(date, today);
-                const isSelected = selectedDate ? isSameDay(date, selectedDate) : false;
-                const hasAppt = dayAppts.length > 0;
-                const isPast = date < today && !isToday;
-
-                return (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      setSelectedDate(date);
-                      setSelectedLead(null);
-                    }}
-                    className={`relative flex flex-col items-center justify-start pt-2.5 pb-3 rounded-2xl min-h-[3.75rem] sm:min-h-[4.25rem] transition-all text-sm sm:text-lg font-semibold
-                      ${isSelected
-                        ? 'bg-teal-500 text-white shadow-md shadow-teal-200'
-                        : isToday
-                          ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                          : hasAppt
-                            ? 'hover:bg-violet-50 text-slate-700'
-                            : isPast
-                              ? 'text-slate-300 hover:bg-slate-50'
-                              : 'text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    <span className="leading-none">{date.getDate()}</span>
-                    {hasAppt && (
-                      <div className="flex gap-0.5 mt-1">
-                        {dayAppts.slice(0, 3).map((_, di) => (
-                          <span
-                            key={di}
-                            className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white/70' : 'bg-violet-500'}`}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Legend */}
-            <div className="px-5 pb-4 pt-1 flex items-center gap-4 text-xs text-slate-400">
-              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-teal-500" />Today</span>
-              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-violet-500" />Has appointment</span>
-            </div>
-          </div>
-
-          {/* Right panel */}
-          <div className="flex-1 min-w-0 space-y-4">
-            {/* Selected date header */}
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm px-5 py-4 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                  {selectedDate
-                    ? selectedDate.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-                    : 'Select a date'}
-                </p>
-                {selectedDate && (
-                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
-                    {selectedAppts.length === 0
-                      ? 'No appointments'
-                      : `${selectedAppts.length} appointment${selectedAppts.length > 1 ? 's' : ''}`}
-                  </p>
-                )}
-              </div>
-              {selectedDate && isSameDay(selectedDate, today) && (
-                <span className="px-2.5 py-1 bg-teal-50 border border-teal-200 text-teal-700 text-xs font-semibold rounded-full">Today</span>
               )}
-            </div>
-
-            {/* Appointment cards for selected date */}
-            {selectedAppts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm p-12 text-center">
-                <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                  <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                </div>
-                <p className="text-sm text-slate-500 font-medium">
-                  {selectedDate ? 'No appointments on this date' : 'Click a date to see appointments'}
-                </p>
+              <div>
+                <label htmlFor="ap-when" className="mb-1 block text-xs font-semibold text-[var(--fg)]">Date and time</label>
+                <input id="ap-when" type="datetime-local" required value={form.when} onChange={(e) => setForm((f) => ({ ...f, when: e.target.value }))} className="cf-input" />
               </div>
-            ) : (
-              <div className="space-y-3">
-                {selectedAppts.map(appt => {
-                  const isExpanded = selectedLead?.id === appt.id;
-                  const apptTime = new Date(appt.appointment_date).toLocaleTimeString('en-IN', {
-                    hour: '2-digit', minute: '2-digit', hour12: true,
-                  });
-                  return (
-                    <div
-                      key={appt.id}
-                      className={`bg-white dark:bg-slate-800 rounded-2xl border shadow-sm overflow-hidden transition-all ${
-                        isExpanded ? 'border-teal-300 dark:border-teal-600 shadow-teal-100 dark:shadow-teal-900/20' : 'border-slate-200/70 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                      }`}
-                    >
-                      {/* Card header — lead opens profile; chevron expands details */}
-                      <div className="flex items-stretch">
-                        <Link
-                          href={`/leads/${appt.id}`}
-                          className="flex-1 flex items-center gap-3 px-5 py-4 min-w-0 text-left hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition-colors"
-                        >
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0
-                            ${isExpanded ? 'bg-teal-500 text-white' : 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300'}`}>
-                            {appt.name?.charAt(0)?.toUpperCase() || '?'}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{appt.name}</p>
-                            <p className="text-xs text-slate-400 dark:text-slate-500">{apptTime} · {appt.phone}</p>
-                          </div>
-                        </Link>
-                        <div className="flex items-center gap-2 shrink-0 pr-3 pl-0">
-                          <span className={`hidden sm:inline-flex px-2.5 py-1 text-[10px] font-bold rounded-full border uppercase tracking-wide ${STATUS_COLOR[appt.appointment_status] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                            {appt.appointment_status}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedLead(isExpanded ? null : appt)}
-                            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-colors"
-                            aria-expanded={isExpanded}
-                            aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
-                          >
-                            <svg
-                              className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                              fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"
-                            >
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                            </svg>
-                          </button>
+              <div>
+                <label htmlFor="ap-dur" className="mb-1 block text-xs font-semibold text-[var(--fg)]">Duration</label>
+                <select id="ap-dur" value={form.duration} onChange={(e) => setForm((f) => ({ ...f, duration: Number(e.target.value) }))} className="cf-input">
+                  {[30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="ap-loc" className="mb-1 block text-xs font-semibold text-[var(--fg)]">Location (optional)</label>
+                <input id="ap-loc" value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} placeholder="Project site, office, or video call" className="cf-input" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="ap-notes" className="mb-1 block text-xs font-semibold text-[var(--fg)]">Notes (optional)</label>
+                <textarea id="ap-notes" rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className="cf-input" />
+              </div>
+              <div className="sm:col-span-2 text-xs">
+                {availability && (availability.available ? (
+                  <span className="text-[var(--teal)]">This time is free{availability.google.connected ? ' on your calendar and in CortexFlow' : ' in CortexFlow'}.</span>
+                ) : (
+                  <span className="text-[var(--gold)]">
+                    {availability.conflicts.length > 0 && `Overlaps ${availability.conflicts.map((c) => c.lead_name).join(', ')}. `}
+                    {availability.google.busy.length > 0 && 'Your Google Calendar is busy at this time.'}
+                  </span>
+                ))}
+              </div>
+              {formError && <p role="alert" className="text-sm text-red-600 dark:text-red-400 sm:col-span-2">{formError}</p>}
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <button type="submit" disabled={saving} className="cf-btn-primary !px-4 !py-2 text-sm">{saving ? 'Saving…' : 'Save appointment'}</button>
+                {formError?.includes('overlaps') && <button type="button" disabled={saving} onClick={() => void save(true)} className="cf-btn-secondary !px-4 !py-2 text-sm">Save anyway</button>}
+                <button type="button" onClick={() => setEditing(null)} className="cf-btn-secondary !px-4 !py-2 text-sm">Close</button>
+              </div>
+            </form>
+          </Section>
+        )}
+
+        {loading ? (
+          <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+        ) : groups.length === 0 ? (
+          <EmptyState
+            title={view === 'upcoming' ? 'No upcoming appointments' : view === 'cancelled' ? 'No cancelled appointments' : 'No past appointments'}
+            description={view === 'upcoming' ? 'Book one from here or from a lead. Appointments the AI agrees on a call appear automatically.' : undefined}
+          />
+        ) : (
+          <div className="space-y-6">
+            {groups.map(([day, list]) => (
+              <section key={day}>
+                <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">{day}</h2>
+                <ul className="space-y-2">
+                  {list.map((a) => (
+                    <li key={a.id || `legacy-${a.lead_id}`} className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:flex-row sm:items-center">
+                      <div className="w-36 shrink-0 text-sm font-semibold tabular-nums text-[var(--fg)]">{timeRange(a)}</div>
+                      <div className="min-w-0 flex-1">
+                        <Link href={`/leads/${a.lead_id}`} className="text-sm font-semibold text-[var(--fg)] hover:text-[var(--accent)]">{a.lead_name}</Link>
+                        <p className="truncate text-xs text-[var(--fg-muted)]">{[a.lead_phone, a.location, a.notes].filter(Boolean).join(' · ')}</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {a.status === 'rescheduled' && <Badge tone="gold">Rescheduled</Badge>}
+                          {a.status === 'completed' && <Badge tone="teal">Completed</Badge>}
+                          {a.status === 'cancelled' && <Badge tone="muted">Cancelled</Badge>}
+                          {a.source === 'voice' && <Badge tone="accent">Booked by AI</Badge>}
+                          {a.on_google_calendar && <Badge tone="teal">On Google Calendar</Badge>}
+                          {a.calendar_sync_error && a.status !== 'cancelled' && <Badge tone="danger">Not on Google</Badge>}
+                          {a.legacy && <Badge tone="muted">Older booking</Badge>}
                         </div>
                       </div>
-                      <div className="px-5 pb-3 sm:hidden">
-                        <span className={`inline-flex px-2.5 py-1 text-[10px] font-bold rounded-full border uppercase tracking-wide ${STATUS_COLOR[appt.appointment_status] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                          {appt.appointment_status}
-                        </span>
-                      </div>
-
-                      {/* Expanded detail */}
-                      {isExpanded && (
-                        <div className="border-t border-slate-100 px-5 py-4 space-y-4 animate-fadeIn">
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                            <Detail label="Full Name" value={appt.name} />
-                            <Detail label="Phone" value={appt.phone} />
-                            <Detail label="Email" value={appt.email || '—'} />
-                            <Detail label="Lead Status" value={appt.status} />
-                            <Detail label="Call Status" value={appt.ai_call_status || 'Pending'} />
-                            <Detail label="Appt Time" value={new Date(appt.appointment_date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} />
-                          </div>
-                          {appt.inquiry && (
-                            <div>
-                              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Inquiry</p>
-                              <div className="bg-slate-50 rounded-xl border border-slate-100 px-3.5 py-2.5">
-                                <p className="text-xs text-slate-700 leading-relaxed">{appt.inquiry}</p>
-                              </div>
-                            </div>
-                          )}
-                          <Link
-                            href={`/leads/${appt.id}`}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
-                          >
-                            View Full Lead Profile →
-                          </Link>
+                      {!a.legacy && a.status !== 'cancelled' && a.status !== 'completed' && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button type="button" onClick={() => openEdit(a)} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Reschedule</button>
+                          {new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'complete')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Mark done</button>}
+                          {a.calendar_sync_error && calendarConnected && <button type="button" onClick={() => void act(a, 'sync')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Retry Google</button>}
+                          <button type="button" onClick={() => void act(a, 'cancel')} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Cancel</button>
                         </div>
                       )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Upcoming summary */}
-            {leads.length > 0 && (
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm p-5">
-                <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <span className="w-1 h-4 bg-teal-500 rounded-full" />
-                  All Upcoming
-                </h3>
-                <div className="space-y-2">
-                  {leads
-                    .filter(l => new Date(l.appointment_date) >= today)
-                    .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime())
-                    .slice(0, 5)
-                    .map(l => {
-                      const d = new Date(l.appointment_date);
-                      const isOnSelected = selectedDate ? isSameDay(d, selectedDate) : false;
-                      return (
-                        <div
-                          key={l.id}
-                          className={`flex items-stretch gap-1 rounded-xl border transition-colors ${
-                            isOnSelected
-                              ? 'bg-teal-50 dark:bg-teal-900/20 border-teal-200 dark:border-teal-800'
-                              : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-700/40'
-                          }`}
-                        >
-                          <Link
-                            href={`/leads/${l.id}`}
-                            className="flex-1 flex items-center gap-3 px-3.5 py-2.5 min-w-0 text-left rounded-l-xl"
-                          >
-                            <div className="text-center shrink-0 w-10">
-                              <p className="text-[10px] font-semibold text-slate-400 uppercase leading-none">{MONTHS[d.getMonth()].slice(0,3)}</p>
-                              <p className="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">{d.getDate()}</p>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{l.name}</p>
-                              <p className="text-xs text-slate-400">{d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}</p>
-                            </div>
-                            <span className={`shrink-0 px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase hidden sm:inline-flex ${STATUS_COLOR[l.appointment_status] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                              {l.appointment_status}
-                            </span>
-                          </Link>
-                          <button
-                            type="button"
-                            title="Show on calendar"
-                            onClick={() => {
-                              setSelectedDate(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
-                              setViewMonth(new Date(d.getFullYear(), d.getMonth(), 1));
-                              setSelectedLead(l);
-                            }}
-                            className="shrink-0 px-2.5 rounded-r-xl border-l border-slate-100 dark:border-slate-600 text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-white/60 dark:hover:bg-slate-600/50 transition-colors"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                              <rect x="3" y="4" width="18" height="18" rx="2" />
-                              <line x1="16" y1="2" x2="16" y2="6" />
-                              <line x1="8" y1="2" x2="8" y2="6" />
-                              <line x1="3" y1="10" x2="21" y2="10" />
-                            </svg>
-                          </button>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
-        </div>
-      </div>
+        )}
+      </Page>
     </AppShell>
-  );
-}
-
-function Detail({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <div>
-      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-xs font-semibold text-slate-700">{value || '—'}</p>
-    </div>
   );
 }

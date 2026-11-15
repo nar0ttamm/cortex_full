@@ -92,6 +92,74 @@ export interface DashboardStats {
   team?: { name: string; leads: number }[];
 }
 
+export interface CallMetrics {
+  attempted: number;
+  connected: number;
+  completed: number;
+  in_progress: number;
+  system_failed: number;
+  no_answer: number;
+  billable_minutes: number;
+  avg_duration_seconds: number;
+}
+
+/** Raw /v1/analytics/dashboard response for the selected range. */
+export interface DashboardOverview {
+  from: string;
+  to: string;
+  leads: {
+    total: number;
+    new: number;
+    assigned: number;
+    unassigned: number;
+    interested: number;
+    not_interested: number;
+    confirmed: number;
+    conversion_rate: number;
+  };
+  calls: CallMetrics & { queued: number; made: number; outcomes: { outcome: string; count: number }[] };
+  appointments: number;
+  appointments_upcoming_week: number;
+  attention: { stale_unassigned: number; uncontacted: number; needs_project: number; system_failed_calls: number };
+  sources: { source: string; count: number; interested: number; confirmed: number }[];
+  statuses: { status: string; count: number }[];
+  team: { name: string; profile_id: string | null; leads: number; interested: number; confirmed: number }[];
+}
+
+export interface CallMetrics {
+  attempted: number;
+  connected: number;
+  completed: number;
+  in_progress: number;
+  system_failed: number;
+  no_answer: number;
+  billable_minutes: number;
+  avg_duration_seconds: number;
+}
+
+/** Raw /v1/analytics/dashboard response for the selected range. */
+export interface DashboardOverview {
+  from: string;
+  to: string;
+  leads: {
+    total: number;
+    new: number;
+    assigned: number;
+    unassigned: number;
+    interested: number;
+    not_interested: number;
+    confirmed: number;
+    conversion_rate: number;
+  };
+  calls: CallMetrics & { queued: number; made: number; outcomes: { outcome: string; count: number }[] };
+  appointments: number;
+  appointments_upcoming_week: number;
+  attention: { stale_unassigned: number; uncontacted: number; needs_project: number; system_failed_calls: number };
+  sources: { source: string; count: number; interested: number; confirmed: number }[];
+  statuses: { status: string; count: number }[];
+  team: { name: string; profile_id: string | null; leads: number; interested: number; confirmed: number }[];
+}
+
 /** Chart series returned with /api/stats (computed server-side) */
 export interface DashboardAnalyticsPayload {
   trend: { label: string; value: number; color: string }[];

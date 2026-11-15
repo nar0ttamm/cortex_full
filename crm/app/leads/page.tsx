@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 import { AppShell } from '../components/AppShell';
 import { KanbanEditor } from '../components/KanbanEditor';
 import { Lead } from '@/types';
@@ -46,7 +47,7 @@ function LeadsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [columns, setColumns] = useState(KANBAN_COLUMNS);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [canEditBoard, setCanEditBoard] = useState(false);
+  const { canManage: canEditBoard } = useWorkspace();
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'status'>('newest');
   const [assignmentFilter, setAssignmentFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -64,13 +65,6 @@ function LeadsPage() {
     if (source) setSourceFilter(source);
     if (q) setSearchTerm(q);
   }, [searchParams]);
-
-  useEffect(() => {
-    fetch('/api/me')
-      .then((response) => response.json())
-      .then((data) => setCanEditBoard(data.role === 'admin' || data.role === 'manager'))
-      .catch(() => setCanEditBoard(false));
-  }, []);
 
   useEffect(() => {
     let cancelled = false;

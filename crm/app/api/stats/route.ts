@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { getLeadsFromSupabase } from '@/lib/supabase-client';
 import { buildDashboardAnalytics } from '@/lib/analyticsFromLeads';
-import { DashboardStats, type DashboardAnalyticsPayload } from '@/types';
+import { DashboardStats, type DashboardAnalyticsPayload, type DashboardOverview } from '@/types';
 import { getBackendAuthHeaders } from '@/lib/backendAuth.server';
 
 async function fetchDashboard(from: string, to: string) {
@@ -23,24 +23,7 @@ async function fetchDashboard(from: string, to: string) {
     });
     clearTimeout(timer);
     if (!res.ok) return null;
-    return await res.json() as {
-      from: string;
-      to: string;
-      leads: {
-        total: number;
-        new: number;
-        assigned: number;
-        unassigned: number;
-        interested: number;
-        not_interested: number;
-        confirmed: number;
-        conversion_rate: number;
-      };
-      calls: { made: number; completed: number; outcomes: { outcome: string; count: number }[] };
-      appointments: number;
-      sources: { source: string; count: number }[];
-      team: { name: string; leads: number }[];
-    };
+    return await res.json() as DashboardOverview;
   } catch {
     return null;
   }
@@ -141,7 +124,7 @@ export async function GET(request: NextRequest) {
       confirmedAppointments,
       assignedLeads: dashboard?.leads.assigned,
       unassignedLeads: dashboard?.leads.unassigned,
-      callsMade: dashboard?.calls.made,
+      callsMade: dashboard?.calls.attempted,
       callsCompleted: dashboard?.calls.completed,
       from: dashboard?.from,
       to: dashboard?.to,
@@ -167,7 +150,7 @@ export async function GET(request: NextRequest) {
       }));
     }
 
-    return NextResponse.json({ stats, analytics });
+    return NextResponse.json({ stats, analytics, overview: dashboard });
   } catch (error: unknown) {
     const err = error as { message?: string; cause?: { code?: string }; code?: string };
     if (err.message === 'Authentication required') {

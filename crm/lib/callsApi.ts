@@ -1,4 +1,5 @@
 import { getBackendAuthHeaders } from './backendAuth';
+import type { CallMetrics } from '@/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || '';
 
@@ -19,16 +20,21 @@ export type CallRow = {
   full_transcript?: string | null;
 };
 
+export type CallsView = 'all' | 'calls' | 'live' | 'failed';
+
 export async function fetchCallsForTenant(
   tenantId: string,
-  opts?: { limit?: number; status?: string; leadId?: string }
-): Promise<{ calls: CallRow[]; count: number }> {
+  opts?: { limit?: number; offset?: number; status?: string; leadId?: string; view?: CallsView; q?: string }
+): Promise<{ calls: CallRow[]; count: number; has_more?: boolean; totals?: CallMetrics }> {
   if (!API_URL) throw new Error('NEXT_PUBLIC_API_URL is not set');
 
   const q = new URLSearchParams();
   if (opts?.limit) q.set('limit', String(opts.limit));
+  if (opts?.offset) q.set('offset', String(opts.offset));
   if (opts?.status) q.set('status', opts.status);
   if (opts?.leadId) q.set('lead_id', opts.leadId);
+  if (opts?.view) q.set('view', opts.view);
+  if (opts?.q) q.set('q', opts.q);
 
   const url = `${API_URL}/v1/calls/${encodeURIComponent(tenantId.trim())}${q.toString() ? `?${q}` : ''}`;
   const res = await fetch(url, { cache: 'no-store', headers: await getBackendAuthHeaders() });

@@ -1,633 +1,498 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../components/AppShell';
-import { NativeConnections } from '../components/NativeConnections';
-
-import { useTenantId } from '@/app/hooks/useTenantId';
+import { Page, PageHeader, Section, Badge, ErrorState, Notice, Skeleton, EmptyState } from '../components/ui';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
+const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
-interface Integration {
-  id: string;
-  integration_key: string;
-  integration_type: string;
-  label: string;
-  status: string;
-  webhook_url: string;
-  created_at: string;
-}
+type Platform = { google_calendar_ready: boolean; meta_ready: boolean; backend_url: string };
+type CalendarStatus = {
+  connected: boolean;
+  configured?: boolean;
+  needs_reconnect?: boolean;
+  account_email?: string | null;
+  calendar_id?: string;
+  last_error?: string | null;
+  events_synced?: number;
+  events_failing?: number;
+  last_synced_at?: string | null;
+};
+type MetaStatus = { connected?: boolean; pages?: { integration_key: string; label: string }[] };
+type Integration = { id: string; integration_key: string; integration_type: string; label: string; status: string; webhook_url: string; created_at: string };
+type Supported = { key: string; label: string; type: string };
+type Log = { id: string; integration_key: string; status: string; lead_id: string | null; error_message: string | null; created_at: string };
 
-interface SupportedIntegration {
-  key: string;
-  label: string;
-  type: string;
-  icon: string;
-}
-
-interface IntegrationLog {
-  id: string;
-  integration_key: string;
-  status: string;
-  lead_id: string | null;
-  error_message: string | null;
-  created_at: string;
-}
-
-const PLATFORM_META: Record<string, { emoji: string; color: string; bg: string }> = {
-  meta:      { emoji: '📘', color: 'text-blue-600',   bg: 'bg-blue-50 border-blue-100' },
-  google:    { emoji: '🔴', color: 'text-red-600',    bg: 'bg-red-50 border-red-100' },
-  indiamart: { emoji: '🟠', color: 'text-orange-600', bg: 'bg-orange-50 border-orange-100' },
-  justdial:  { emoji: '🟡', color: 'text-yellow-600', bg: 'bg-yellow-50 border-yellow-100' },
-  zapier:    { emoji: '⚡', color: 'text-orange-500', bg: 'bg-orange-50 border-orange-100' },
-  typeform:  { emoji: '🟣', color: 'text-purple-600', bg: 'bg-purple-50 border-purple-100' },
-  tally:     { emoji: '⬜', color: 'text-slate-600',  bg: 'bg-slate-50 border-slate-200' },
-  webhook:   { emoji: '🔗', color: 'text-teal-600',   bg: 'bg-teal-50 border-teal-100' },
+const WEBHOOK_HELP: Record<string, string> = {
+  generic: 'Post JSON from your website form or any system.',
+  zapier: 'Use a Zapier “Webhooks by Zapier → POST” action.',
+  make: 'Use a Make “HTTP → Make a request” module.',
+  typeform: 'Add this URL under Connect → Webhooks in Typeform.',
+  tally: 'Add this URL under Integrations → Webhooks in Tally.',
+  indiamart: 'Paste into IndiaMART Lead Manager push API settings.',
+  justdial: 'Share with your Justdial account manager for lead push.',
 };
 
-function getPlatformMeta(key: string) {
-  const prefix = key.split('_')[0];
-  return PLATFORM_META[prefix] || PLATFORM_META['webhook'];
+const NATIVE_KEYS = new Set(['meta_lead_ads', 'google_lead_forms']);
+
+function when(value?: string | null) {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+function statusTone(status: string): 'teal' | 'gold' | 'danger' | 'muted' {
+  if (status === 'success') return 'teal';
+  if (status === 'duplicate' || status === 'test') return 'gold';
+  if (status === 'rejected' || status === 'error' || status === 'failed') return 'danger';
+  return 'muted';
+}
+
+function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
   return (
     <button
-      onClick={() => {
-        navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition-colors shrink-0"
+      type="button"
+      onClick={() => { void navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); }}
+      className="shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)]"
     >
-      {copied ? (
-        <>
-          <svg className="w-3 h-3 text-teal-500" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-          Copied
-        </>
-      ) : (
-        <>
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
-          </svg>
-          Copy
-        </>
-      )}
+      {done ? 'Copied' : 'Copy'}
     </button>
   );
 }
 
-function SecretReveal({ callbackFn }: { callbackFn: () => Promise<string> }) {
-  const [secret, setSecret] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const reveal = async () => {
-    if (
-      !confirm(
-        'Regenerating invalidates the previous webhook secret. Update any external systems that use it. Continue?'
-      )
-    ) {
-      return;
-    }
-    setLoading(true);
-    const s = await callbackFn();
-    setSecret(s);
-    setLoading(false);
-  };
-
-  if (!secret) {
-    return (
-      <button
-        onClick={reveal}
-        disabled={loading}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline disabled:opacity-50"
-      >
-        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-        </svg>
-        {loading ? 'Generating...' : 'Regenerate & reveal secret'}
-      </button>
-    );
-  }
-
+function CardShell({ title, kind, status, children, actions }: { title: string; kind: string; status: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2 mt-1 flex-wrap">
-      <code className="text-xs font-mono bg-slate-100 dark:bg-slate-900 px-2 py-1 rounded-lg text-teal-700 dark:text-teal-300 break-all">
-        {secret}
-      </code>
-      <CopyButton text={secret} />
-    </div>
+    <article className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--fg)]">{title}</h3>
+          <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">{kind}</p>
+        </div>
+        {status}
+      </div>
+      <div className="mt-3 flex-1 space-y-3 text-sm text-[var(--fg-muted)]">{children}</div>
+      {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
+    </article>
   );
 }
+
+const btn = 'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50';
+const primary = `${btn} bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]`;
+const secondary = `${btn} border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg)] hover:bg-[var(--bg-warm)]`;
+const danger = `${btn} text-red-600 hover:bg-red-500/10 dark:text-red-400`;
 
 export default function IntegrationsPage() {
-  const { tenantId } = useTenantId();
-  const [supported, setSupported] = useState<SupportedIntegration[]>([]);
+  const { workspace, canManage } = useWorkspace();
+  const tenantId = workspace?.tenantId;
+  const [platform, setPlatform] = useState<Platform | null>(null);
+  const [cal, setCal] = useState<CalendarStatus | null>(null);
+  const [calendars, setCalendars] = useState<{ id: string; summary: string; primary: boolean }[]>([]);
+  const [meta, setMeta] = useState<MetaStatus | null>(null);
+  const [pages, setPages] = useState<{ id: string; name: string }[]>([]);
+  const [selectedPages, setSelectedPages] = useState<string[]>([]);
+  const [formPage, setFormPage] = useState('');
+  const [forms, setForms] = useState<{ id: string; name: string }[]>([]);
+  const [selectedForms, setSelectedForms] = useState<string[]>([]);
+  const [supported, setSupported] = useState<Supported[]>([]);
   const [connected, setConnected] = useState<Integration[]>([]);
-  const [logs, setLogs] = useState<IntegrationLog[]>([]);
+  const [logs, setLogs] = useState<Log[]>([]);
+  const [googleKey, setGoogleKey] = useState('');
+  const [googleUrl, setGoogleUrl] = useState('');
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [tests, setTests] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [connecting, setConnecting] = useState<string | null>(null);
-  const [testing, setTesting] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
-  const [activeTab, setActiveTab] = useState<'connected' | 'add' | 'logs'>('connected');
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warn'; text: string } | null>(null);
 
-  const fetchData = async () => {
-    if (!tenantId || !API_URL) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+  const call = useCallback(async (path: string, init?: RequestInit) => {
+    const res = await fetch(`${API}${path}`, { ...init, headers: { ...(await getBackendAuthHeaders()), ...(init?.headers || {}) }, cache: 'no-store' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+    return body;
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!tenantId) return;
+    setError(null);
     try {
-      const headers = await getBackendAuthHeaders();
-      const [sRes, cRes, lRes] = await Promise.all([
-        fetch(`${API_URL}/v1/integrations/supported`, { headers }),
-        fetch(`${API_URL}/v1/integrations/${tenantId}`, { headers }),
-        fetch(`${API_URL}/v1/integrations/${tenantId}/logs?limit=30`, { headers }),
+      const [p, c, m, s, i, l] = await Promise.allSettled([
+        call('/v1/integrations/platform'),
+        call('/v1/google-calendar/status'),
+        call('/v1/meta/status'),
+        call('/v1/integrations/supported'),
+        call(`/v1/integrations/${tenantId}`),
+        call(`/v1/integrations/${tenantId}/logs?limit=40`),
       ]);
-      if (sRes.ok) setSupported((await sRes.json()).integrations || []);
-      if (cRes.ok) setConnected((await cRes.json()).integrations || []);
-      if (lRes.ok) setLogs((await lRes.json()).logs || []);
-    } catch (_) {}
-    setLoading(false);
-  };
+      if (p.status === 'fulfilled') setPlatform(p.value);
+      if (c.status === 'fulfilled') setCal(c.value);
+      if (m.status === 'fulfilled') setMeta(m.value);
+      if (s.status === 'fulfilled') setSupported(s.value.integrations || []);
+      if (i.status === 'fulfilled') setConnected(i.value.integrations || []);
+      if (l.status === 'fulfilled') setLogs(l.value.logs || []);
+      if (i.status === 'rejected') setError(i.reason instanceof Error ? i.reason.message : 'Could not load integrations.');
+    } finally {
+      setLoading(false);
+    }
+  }, [tenantId, call]);
+
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    void fetchData();
-    const params = new URLSearchParams(window.location.search);
-    const success = params.get('success');
-    const error = params.get('error');
-    if (success === 'google_calendar_connected') setBanner({ type: 'success', text: 'Google Calendar connected. Choose the business calendar below.' });
-    if (success === 'meta_connected') setBanner({ type: 'success', text: 'Meta account connected. Load Pages, then choose the lead forms to accept.' });
-    if (error) setBanner({ type: 'error', text: `Connection was not completed (${error}).` });
-  }, [tenantId]);
-
-  const connect = async (key: string, label: string) => {
-    if (!tenantId) return;
-    const ok = window.confirm(
-      `Add “${label}” as a lead source?\n\n` +
-        `• A unique webhook URL and secret will be created for this platform.\n` +
-        `• Incoming payloads are normalized and deduplicated by phone.\n` +
-        `• New leads will trigger your AI call workflow.\n\n` +
-        `Continue?`
-    );
-    if (!ok) return;
-    setBanner(null);
-    setConnecting(key);
-    try {
-      const res = await fetch(`${API_URL}/v1/integrations/${tenantId}`, {
-        method: 'POST',
-        headers: await getBackendAuthHeaders(),
-        body: JSON.stringify({ integration_key: key, label }),
-      });
-      if (res.ok) {
-        setBanner({
-          type: 'success',
-          text: `“${label}” connected. Open the Connected tab to copy your webhook URL and secret.`,
-        });
-        await fetchData();
-        setActiveTab('connected');
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setBanner({ type: 'error', text: err.error || `Could not connect (${res.status})` });
-      }
-    } catch (_) {
-      setBanner({ type: 'error', text: 'Network error while connecting.' });
+    const q = new URLSearchParams(window.location.search);
+    const ok = q.get('success');
+    const err = q.get('error');
+    if (ok === 'google_calendar_connected') setNotice({ tone: 'success', text: 'Google Calendar is connected. Choose which calendar receives appointments.' });
+    if (ok === 'meta_connected') setNotice({ tone: 'success', text: 'Meta is connected. Load your Pages and choose which ones send leads.' });
+    if (err) {
+      const map: Record<string, string> = {
+        google_calendar_denied: 'Google access was not granted. Nothing was changed.',
+        google_calendar_state: 'The Google sign-in link expired. Start the connection again.',
+        google_calendar_token_failed: 'Google did not complete the connection. Try again.',
+      };
+      setNotice({ tone: 'warn', text: map[err] || `The connection was not completed (${err}).` });
     }
-    setConnecting(null);
+    if (ok || err) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  }, []);
+
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    setError(null);
+    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(null); }
   };
 
-  const disconnect = async (key: string, label: string) => {
-    if (!tenantId) return;
-    if (!confirm(`Disconnect "${label}"? Leads from this source will stop being received.`)) return;
-    await fetch(`${API_URL}/v1/integrations/${tenantId}/${key}`, {
-      method: 'DELETE',
-      headers: await getBackendAuthHeaders(),
-    });
-    await fetchData();
-  };
+  const startOAuth = (path: string) => run(path, async () => {
+    const data = await call(path);
+    if (!data.url) throw new Error('This connection is not available yet.');
+    window.location.href = data.url;
+  });
 
-  const test = async (key: string) => {
-    if (!tenantId) return;
-    setTesting(key);
-    try {
-      const res = await fetch(`${API_URL}/v1/integrations/${tenantId}/${key}/test`, {
-        method: 'POST',
-        headers: await getBackendAuthHeaders(),
-      });
-      const data = await res.json();
-      const status = data.result?.status;
-      setTestResult(prev => ({
-        ...prev,
-        [key]: status === 'created'
-          ? { ok: true, msg: 'Test lead created successfully' }
-          : status === 'duplicate'
-          ? { ok: true, msg: 'Test lead already exists (duplicate — dedup working)' }
-          : { ok: false, msg: `Unexpected result: ${JSON.stringify(data.result)}` },
-      }));
-    } catch {
-      setTestResult(prev => ({ ...prev, [key]: { ok: false, msg: 'Test request failed' } }));
-    }
-    setTesting(null);
-  };
+  const lastEvent = useMemo(() => {
+    const map: Record<string, Log> = {};
+    for (const log of logs) if (!map[log.integration_key]) map[log.integration_key] = log;
+    return map;
+  }, [logs]);
 
-  const regenerateSecret = async (key: string): Promise<string> => {
-    if (!tenantId) return '';
-    const res = await fetch(`${API_URL}/v1/integrations/${tenantId}/${key}/regenerate-secret`, {
-      method: 'POST',
-      headers: await getBackendAuthHeaders(),
-    });
-    return (await res.json()).webhook_secret || '';
-  };
+  const webhookSources = connected.filter((c) => !NATIVE_KEYS.has(c.integration_key) && !c.integration_key.startsWith('meta_'));
+  const available = supported.filter((s) => s.type === 'webhook' && !NATIVE_KEYS.has(s.key) && !connected.some((c) => c.integration_key === s.key));
+  const googleAds = connected.find((c) => c.integration_key === 'google_lead_forms');
 
-  const connectedKeys = new Set(connected.map(c => c.integration_key));
-
-  const actions = (
-    <button
-      onClick={fetchData}
-      className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium transition-colors"
-    >
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-      </svg>
-      Refresh
-    </button>
-  );
+  const calStatus = !cal ? null : !cal.connected
+    ? <Badge tone="muted">Not connected</Badge>
+    : cal.needs_reconnect ? <Badge tone="danger">Reconnect needed</Badge> : <Badge tone="teal">Connected</Badge>;
 
   return (
-    <AppShell title="Integrations" actions={actions}>
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        {banner && (
-          <div
-            className={`rounded-2xl border px-4 py-3 text-sm flex items-start gap-3 ${
-              banner.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
-            }`}
-          >
-            {banner.type === 'success' ? (
-              <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            ) : (
-              <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 8v4M12 16h.01" />
-              </svg>
-            )}
-            <div className="flex-1 min-w-0">
-              <p>{banner.text}</p>
-              <button type="button" onClick={() => setBanner(null)} className="text-xs font-semibold underline mt-2 opacity-80 hover:opacity-100">
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
+    <AppShell>
+      <Page>
+        <PageHeader
+          title="Integrations"
+          description="Connect your business calendar and the places your leads come from. Credentials stay on the CortexFlow server; the browser never sees tokens."
+          actions={<button type="button" onClick={() => void load()} className={secondary}>Refresh</button>}
+        />
 
-        {tenantId && <NativeConnections tenantId={tenantId} />}
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {error && <ErrorState message={error} onRetry={() => void load()} />}
+        {!canManage && <Notice>You can see connection status. Ask an admin or manager to connect or change integrations.</Notice>}
 
-        {/* Page header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Lead Source Integrations</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Connect external platforms. Every incoming lead triggers the AI call pipeline automatically.
-            </p>
-          </div>
-          <button
-            onClick={() => setActiveTab('add')}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-teal-500 hover:bg-teal-600 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors shrink-0"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Add Source
-          </button>
-        </div>
-
-        {/* Stats bar */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Connected', value: connected.length, color: 'bg-teal-500', icon: '🔗' },
-            { label: 'Events Today', value: logs.filter(l => new Date(l.created_at).toDateString() === new Date().toDateString()).length, color: 'bg-sky-500', icon: '📥' },
-            { label: 'Leads Created', value: logs.filter(l => l.status === 'success').length, color: 'bg-emerald-500', icon: '✅' },
-          ].map(s => (
-            <div key={s.label} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <div className={`w-8 h-8 ${s.color} rounded-xl flex items-center justify-center shadow-sm`}>
-                  <span className="text-sm">{s.icon}</span>
-                </div>
-              </div>
-              <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{s.value}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{s.label}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Tabs */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="flex border-b border-slate-100 dark:border-slate-700">
-            {([
-              { key: 'connected', label: `Connected (${connected.length})` },
-              { key: 'add',       label: 'Add Source' },
-              { key: 'logs',      label: 'Event Logs' },
-            ] as const).map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`px-5 py-3.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
-                  activeTab === tab.key
-                    ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
+        {loading ? (
+          <div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44" />)}</div>
+        ) : (
+          <>
+            <section id="calendar" className="scroll-mt-24 space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Calendar</h2>
+              <CardShell
+                title="Google Calendar"
+                kind="Native OAuth · one calendar for the whole business"
+                status={calStatus}
+                actions={canManage ? (
+                  <>
+                    {(!cal?.connected || cal.needs_reconnect) && (
+                      <button type="button" disabled={!platform?.google_calendar_ready || busy !== null} onClick={() => void startOAuth('/v1/google-calendar/auth')} className={primary}>
+                        {cal?.connected ? 'Reconnect Google' : 'Connect Google account'}
+                      </button>
+                    )}
+                    {cal?.connected && !cal.needs_reconnect && (
+                      <button type="button" disabled={busy !== null} onClick={() => void run('calendars', async () => setCalendars((await call('/v1/google-calendar/calendars')).calendars || []))} className={secondary}>
+                        Change calendar
+                      </button>
+                    )}
+                    {cal?.connected && (
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          if (!window.confirm('Disconnect Google Calendar? New appointments will stay in CortexFlow but will not appear on Google.')) return;
+                          void run('disconnect-cal', async () => { await call('/v1/google-calendar/disconnect', { method: 'DELETE' }); setCalendars([]); await load(); });
+                        }}
+                        className={danger}
+                      >
+                        Disconnect
+                      </button>
+                    )}
+                  </>
+                ) : undefined}
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+                {!platform?.google_calendar_ready && (
+                  <p className="text-[var(--gold)]">Google sign-in is not configured on the server yet, so the connect button is disabled.</p>
+                )}
+                {cal?.connected ? (
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
+                    <div><dt className="text-[var(--fg-muted)]">Account</dt><dd className="font-medium text-[var(--fg)]">{cal.account_email || 'Unknown'}</dd></div>
+                    <div><dt className="text-[var(--fg-muted)]">Calendar</dt><dd className="truncate font-medium text-[var(--fg)]">{cal.calendar_id === 'primary' ? 'Primary' : cal.calendar_id}</dd></div>
+                    <div><dt className="text-[var(--fg-muted)]">Appointments on Google</dt><dd className="font-medium text-[var(--fg)]">{cal.events_synced ?? 0}</dd></div>
+                    <div><dt className="text-[var(--fg-muted)]">Last sync</dt><dd className="font-medium text-[var(--fg)]">{when(cal.last_synced_at)}</dd></div>
+                  </dl>
+                ) : (
+                  <p>Appointments booked by the AI or your team are added to this calendar automatically. Google does not email attendees on CortexFlow’s behalf.</p>
+                )}
+                {cal?.needs_reconnect && <p className="text-red-600 dark:text-red-400">{cal.last_error || 'Google access expired or was revoked. Reconnect to resume syncing.'}</p>}
+                {(cal?.events_failing ?? 0) > 0 && <p className="text-[var(--gold)]">{cal!.events_failing} upcoming appointment(s) could not be added to Google. Open Appointments to retry.</p>}
+                {calendars.length > 0 && (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <label htmlFor="cal-pick" className="sr-only">Business calendar</label>
+                    <select id="cal-pick" defaultValue={cal?.calendar_id || ''} className="cf-input !rounded-full !py-2 text-sm" onChange={(e) => {
+                      const calendarId = e.target.value;
+                      if (!calendarId) return;
+                      void run('cal-save', async () => {
+                        await call('/v1/google-calendar/calendar', { method: 'POST', body: JSON.stringify({ calendarId }) });
+                        setCalendars([]);
+                        setNotice({ tone: 'success', text: 'Business calendar saved. New appointments go to this calendar.' });
+                        await load();
+                      });
+                    }}>
+                      {calendars.map((c) => <option key={c.id} value={c.id}>{c.summary}{c.primary ? ' (primary)' : ''}</option>)}
+                    </select>
+                  </div>
+                )}
+              </CardShell>
+            </section>
 
-          <div className="p-5">
-            {loading ? (
-              <div className="flex items-center justify-center gap-3 py-16 text-slate-400">
-                <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm">Loading integrations...</span>
+            <section id="sources" className="scroll-mt-24 space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Lead sources</h2>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <CardShell
+                  title="Meta Lead Ads"
+                  kind="Native OAuth · Facebook and Instagram lead forms"
+                  status={meta?.connected ? <Badge tone="teal">{meta.pages?.length || 0} Page(s)</Badge> : <Badge tone="muted">Not connected</Badge>}
+                  actions={canManage ? (
+                    <>
+                      <button type="button" disabled={!platform?.meta_ready || busy !== null} onClick={() => void startOAuth('/v1/meta/auth')} className={meta?.connected ? secondary : primary}>
+                        {meta?.connected ? 'Reconnect Meta' : 'Connect Meta'}
+                      </button>
+                      {meta?.connected && (
+                        <button type="button" disabled={busy !== null} onClick={() => void run('pages', async () => {
+                          const d = await call('/v1/meta/pages');
+                          setPages(d.pages || []);
+                          setSelectedPages((meta.pages || []).map((p) => p.integration_key.replace('meta_page_', '')));
+                        })} className={secondary}>Choose Pages</button>
+                      )}
+                      {meta?.connected && (
+                        <button type="button" disabled={busy !== null} onClick={() => {
+                          if (!window.confirm('Disconnect Meta? Leads from your Pages will stop arriving.')) return;
+                          void run('meta-off', async () => { await call('/v1/meta/disconnect', { method: 'DELETE' }); setPages([]); await load(); });
+                        }} className={danger}>Disconnect</button>
+                      )}
+                    </>
+                  ) : undefined}
+                >
+                  {!platform?.meta_ready && <p className="text-[var(--gold)]">Meta app credentials are not configured on the server yet.</p>}
+                  <p>Leads are fetched from Meta when a form is submitted, verified by signature, deduplicated by phone, and tagged with the Page and form.</p>
+                  {lastEvent.meta_lead_ads && <p className="text-xs">Last lead event: {when(lastEvent.meta_lead_ads.created_at)}</p>}
+                  {pages.length > 0 && (
+                    <div className="space-y-2 rounded-xl bg-[var(--bg-warm)] p-3">
+                      {pages.map((p) => (
+                        <label key={p.id} className="flex items-center gap-2 text-sm text-[var(--fg)]">
+                          <input type="checkbox" checked={selectedPages.includes(p.id)} onChange={(e) => setSelectedPages(e.target.checked ? [...selectedPages, p.id] : selectedPages.filter((id) => id !== p.id))} />
+                          {p.name}
+                        </label>
+                      ))}
+                      <button type="button" disabled={busy !== null} className={primary} onClick={() => void run('pages-save', async () => {
+                        await call('/v1/meta/pages', { method: 'POST', body: JSON.stringify({ pageIds: selectedPages }) });
+                        setPages([]);
+                        setNotice({ tone: 'success', text: 'Selected Pages now send lead form submissions to CortexFlow.' });
+                        await load();
+                      })}>Save Pages</button>
+                    </div>
+                  )}
+                  {(meta?.pages || []).length > 0 && canManage && (
+                    <div className="space-y-2">
+                      <label htmlFor="form-page" className="text-xs font-semibold text-[var(--fg)]">Limit to specific forms (optional)</label>
+                      <select id="form-page" value={formPage} className="cf-input !rounded-full !py-2 text-sm" onChange={(e) => {
+                        const key = e.target.value;
+                        setFormPage(key);
+                        setForms([]);
+                        if (!key) return;
+                        void run('forms', async () => {
+                          const d = await call(`/v1/meta/forms?pageId=${encodeURIComponent(key.replace('meta_page_', ''))}`);
+                          setForms(d.forms || []);
+                          setSelectedForms(d.selected_form_ids || []);
+                        });
+                      }}>
+                        <option value="">Choose a Page</option>
+                        {(meta?.pages || []).map((p) => <option key={p.integration_key} value={p.integration_key}>{p.label}</option>)}
+                      </select>
+                      {forms.map((f) => (
+                        <label key={f.id} className="flex items-center gap-2 text-sm text-[var(--fg)]">
+                          <input type="checkbox" checked={selectedForms.includes(f.id)} onChange={(e) => setSelectedForms(e.target.checked ? [...selectedForms, f.id] : selectedForms.filter((id) => id !== f.id))} />
+                          {f.name}
+                        </label>
+                      ))}
+                      {formPage && (
+                        <button type="button" disabled={busy !== null} className={secondary} onClick={() => void run('forms-save', async () => {
+                          await call('/v1/meta/forms', { method: 'POST', body: JSON.stringify({ pageId: formPage.replace('meta_page_', ''), formIds: selectedForms }) });
+                          setNotice({ tone: 'success', text: selectedForms.length ? 'Only the selected forms will create leads.' : 'Every form on this Page will create leads.' });
+                        })}>Save form filter</button>
+                      )}
+                    </div>
+                  )}
+                </CardShell>
+
+                <CardShell
+                  title="Google Ads lead forms"
+                  kind="Native lead-form webhook with a private key"
+                  status={googleAds ? <Badge tone="teal">Key saved</Badge> : <Badge tone="muted">Not set up</Badge>}
+                >
+                  <p>In Google Ads, open your lead form asset → Export leads → Webhook. Paste the URL below and the same key you save here. Google’s “Send test data” is accepted and logged but never added as a lead.</p>
+                  {(googleUrl || googleAds) && platform?.backend_url && (
+                    <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-warm)] px-3 py-2">
+                      <code className="min-w-0 flex-1 truncate text-xs text-[var(--fg)]">{googleUrl || `${platform.backend_url}/v1/google-ads/lead/${tenantId}`}</code>
+                      <Copy text={googleUrl || `${platform.backend_url}/v1/google-ads/lead/${tenantId}`} />
+                    </div>
+                  )}
+                  {lastEvent.google_lead_forms && <p className="text-xs">Last event: {when(lastEvent.google_lead_forms.created_at)} · {lastEvent.google_lead_forms.status}</p>}
+                  {canManage && (
+                    <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => {
+                      e.preventDefault();
+                      void run('gads', async () => {
+                        const d = await call(`/v1/integrations/${tenantId}/google-ads/key`, { method: 'POST', body: JSON.stringify({ google_key: googleKey }) });
+                        setGoogleUrl(d.webhook_url);
+                        setGoogleKey('');
+                        setNotice({ tone: 'success', text: 'Key saved. Paste the URL and the same key into your Google Ads lead form.' });
+                        await load();
+                      });
+                    }}>
+                      <label htmlFor="gads-key" className="sr-only">Webhook key</label>
+                      <input id="gads-key" type="password" minLength={8} required value={googleKey} onChange={(e) => setGoogleKey(e.target.value)} placeholder={googleAds ? 'Enter a new key to replace it' : 'Choose a key, at least 8 characters'} className="cf-input !rounded-full !py-2 text-sm" />
+                      <button type="submit" disabled={busy !== null} className={primary}>Save key</button>
+                    </form>
+                  )}
+                </CardShell>
               </div>
-            ) : (
-              <>
-                {/* ── Connected ── */}
-                {activeTab === 'connected' && (
-                  <div className="space-y-3">
-                    {connected.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-16 text-center">
-                        <div className="w-14 h-14 bg-slate-100 dark:bg-slate-700 rounded-2xl flex items-center justify-center mb-4">
-                          <svg className="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-                          </svg>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">No integrations connected yet</p>
-                        <p className="text-xs text-slate-400 mt-1 mb-4">Connect a lead source to start receiving leads automatically</p>
-                        <button
-                          onClick={() => setActiveTab('add')}
-                          className="inline-flex items-center gap-2 px-4 py-2 bg-teal-500 hover:bg-teal-600 text-white text-sm font-semibold rounded-xl transition-colors"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                          </svg>
-                          Connect your first source
-                        </button>
-                      </div>
-                    ) : (
-                      connected.map(integration => {
-                        const meta = getPlatformMeta(integration.integration_key);
-                        const tr = testResult[integration.integration_key];
-                        return (
-                          <div key={integration.id} className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden">
-                            {/* Header row */}
-                            <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 dark:bg-slate-800/50">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className={`w-9 h-9 rounded-xl border ${meta.bg} flex items-center justify-center shrink-0 text-lg`}>
-                                  {meta.emoji}
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{integration.label}</p>
-                                  <div className="flex items-center gap-2 mt-0.5">
-                                    <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${
-                                      integration.status === 'active'
-                                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
-                                        : 'bg-slate-100 text-slate-500'
-                                    }`}>
-                                      {integration.status === 'active' && (
-                                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
-                                      )}
-                                      {integration.status}
-                                    </span>
-                                    <span className="text-[11px] text-slate-400 capitalize">{integration.integration_type}</span>
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  onClick={() => test(integration.integration_key)}
-                                  disabled={testing === integration.integration_key}
-                                  className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:border-teal-300 dark:hover:border-teal-600 text-slate-600 dark:text-slate-300 rounded-lg transition-colors disabled:opacity-50"
-                                >
-                                  {testing === integration.integration_key ? 'Testing...' : 'Test'}
-                                </button>
-                                <button
-                                  onClick={() => disconnect(integration.integration_key, integration.label)}
-                                  className="px-3 py-1.5 text-xs font-medium bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 hover:bg-red-100 text-red-600 dark:text-red-400 rounded-lg transition-colors"
-                                >
-                                  Disconnect
-                                </button>
-                              </div>
-                            </div>
 
-                            {/* Test result */}
-                            {tr && (
-                              <div className={`mx-4 mt-3 flex items-start gap-2 text-xs px-3 py-2 rounded-lg ${
-                                tr.ok
-                                  ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800'
-                                  : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-800'
-                              }`}>
-                                {tr.ok
-                                  ? <svg className="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                                  : <svg className="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-                                }
-                                {tr.msg}
-                              </div>
-                            )}
-
-                            {/* Webhook details */}
-                            <div className="px-4 py-4 space-y-3">
-                              <div>
-                                <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">Webhook URL</p>
-                                <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
-                                  <code className="text-xs font-mono text-teal-700 dark:text-teal-300 break-all flex-1 leading-relaxed">
-                                    {integration.webhook_url}
-                                  </code>
-                                  <CopyButton text={integration.webhook_url} />
-                                </div>
-                              </div>
-                              <div>
-                                <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">Webhook Secret</p>
-                                <SecretReveal callbackFn={() => regenerateSecret(integration.integration_key)} />
-                              </div>
-                              <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                                Connected {new Date(integration.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+              <Section title="Webhook sources" description="Website forms, Zapier, Make, and lead marketplaces. These are secure webhooks, not native API connections.">
+                {webhookSources.length === 0 ? (
+                  <EmptyState title="No webhook sources yet" description="Add one below to get a private URL and secret." />
+                ) : (
+                  <ul className="divide-y divide-[var(--border)]">
+                    {webhookSources.map((src) => {
+                      const last = lastEvent[src.integration_key];
+                      return (
+                        <li key={src.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-[var(--fg)]">{src.label}</p>
+                              <p className="text-xs text-[var(--fg-muted)]">
+                                {WEBHOOK_HELP[src.integration_key] || 'Post JSON to this URL.'} Last event: {when(last?.created_at)}{last ? ` · ${last.status}` : ''}
                               </p>
                             </div>
+                            {canManage && (
+                              <div className="flex flex-wrap gap-2">
+                                <button type="button" disabled={busy !== null} className={secondary} onClick={() => void run(`test-${src.integration_key}`, async () => {
+                                  const d = await call(`/v1/integrations/${tenantId}/${src.integration_key}/test`, { method: 'POST', body: '{}' });
+                                  const r = d.result || {};
+                                  setTests((t) => ({
+                                    ...t,
+                                    [src.integration_key]: r.status === 'would_create'
+                                      ? `Mapping works: ${r.mapped?.name || 'name'}, ${r.mapped?.phone || 'no phone'}. Nothing was saved.`
+                                      : r.status === 'duplicate' ? 'Mapping works. This phone already exists, so it would be marked duplicate. Nothing was saved.'
+                                        : `Rejected: ${r.reason || 'unknown reason'}`,
+                                  }));
+                                  await load();
+                                })}>Send test</button>
+                                <button type="button" disabled={busy !== null} className={secondary} onClick={() => {
+                                  if (!window.confirm('Create a new secret? The old one stops working immediately.')) return;
+                                  void run(`secret-${src.integration_key}`, async () => {
+                                    const d = await call(`/v1/integrations/${tenantId}/${src.integration_key}/regenerate-secret`, { method: 'POST' });
+                                    setSecrets((s) => ({ ...s, [src.integration_key]: d.webhook_secret }));
+                                  });
+                                }}>New secret</button>
+                                <button type="button" disabled={busy !== null} className={danger} onClick={() => {
+                                  if (!window.confirm(`Disconnect ${src.label}? Leads sent to this URL will be rejected.`)) return;
+                                  void run(`del-${src.integration_key}`, async () => { await call(`/v1/integrations/${tenantId}/${src.integration_key}`, { method: 'DELETE' }); await load(); });
+                                }}>Disconnect</button>
+                              </div>
+                            )}
                           </div>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-
-                {/* ── Add Source ── */}
-                {activeTab === 'add' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {supported.map(s => {
-                      const isConnected = connectedKeys.has(s.key);
-                      const meta = getPlatformMeta(s.key);
-                      return (
-                        <div
-                          key={s.key}
-                          className={`flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all ${
-                            isConnected
-                              ? 'bg-teal-50 dark:bg-teal-900/20 border-teal-200 dark:border-teal-700'
-                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 rounded-xl border ${meta.bg} flex items-center justify-center shrink-0 text-xl`}>
-                              {meta.emoji}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{s.label}</p>
-                              <p className="text-[11px] text-slate-400 capitalize mt-0.5">{s.type}</p>
-                            </div>
+                          <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-warm)] px-3 py-2">
+                            <code className="min-w-0 flex-1 truncate text-xs text-[var(--fg)]">{src.webhook_url}</code>
+                            <Copy text={src.webhook_url} />
                           </div>
-                          {isConnected ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-600 dark:text-teal-400 shrink-0">
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                              Connected
-                            </span>
-                          ) : (
-                            <button
-                              onClick={() => connect(s.key, s.label)}
-                              disabled={connecting === s.key}
-                              className="px-3 py-1.5 text-xs font-semibold bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white rounded-lg transition-colors shrink-0"
-                            >
-                              {connecting === s.key ? 'Connecting...' : 'Connect'}
-                            </button>
+                          <p className="text-xs text-[var(--fg-muted)]">Authenticate with the header <code>x-webhook-secret: &lt;secret&gt;</code> or <code>Authorization: Bearer &lt;secret&gt;</code>. Duplicates are matched by phone, then email.</p>
+                          {secrets[src.integration_key] && (
+                            <div className="flex items-center gap-2 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold-soft)] px-3 py-2">
+                              <code className="min-w-0 flex-1 break-all text-xs text-[var(--fg)]">{secrets[src.integration_key]}</code>
+                              <Copy text={secrets[src.integration_key]} />
+                            </div>
                           )}
-                        </div>
+                          {tests[src.integration_key] && <p className="text-xs text-[var(--fg)]">{tests[src.integration_key]}</p>}
+                        </li>
                       );
                     })}
+                  </ul>
+                )}
+
+                {canManage && available.length > 0 && (
+                  <div className="mt-5 border-t border-[var(--border)] pt-4">
+                    <p className="mb-2 text-xs font-semibold text-[var(--fg)]">Add a webhook source</p>
+                    <div className="flex flex-wrap gap-2">
+                      {available.map((s) => (
+                        <button key={s.key} type="button" disabled={busy !== null} className={secondary} onClick={() => void run(`add-${s.key}`, async () => {
+                          await call(`/v1/integrations/${tenantId}`, { method: 'POST', body: JSON.stringify({ integration_key: s.key, label: s.label }) });
+                          setNotice({ tone: 'success', text: `${s.label} added. Copy the URL, then create a secret with “New secret”.` });
+                          await load();
+                        })}>+ {s.label}</button>
+                      ))}
+                    </div>
                   </div>
                 )}
+              </Section>
+            </section>
 
-                {/* ── Event Logs ── */}
-                {activeTab === 'logs' && (
-                  logs.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-center">
-                      <div className="w-14 h-14 bg-slate-100 dark:bg-slate-700 rounded-2xl flex items-center justify-center mb-4">
-                        <svg className="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                        </svg>
-                      </div>
-                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">No events yet</p>
-                      <p className="text-xs text-slate-400 mt-1">Events appear when leads arrive via webhook</p>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto -mx-1">
-                      <table className="w-full text-sm min-w-[600px]">
-                        <thead>
-                          <tr className="border-b border-slate-100 dark:border-slate-700">
-                            {['Source', 'Status', 'Lead ID', 'Error', 'Time'].map(h => (
-                              <th key={h} className="text-left pb-3 pr-4 text-xs font-semibold text-slate-500 dark:text-slate-400">{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
-                          {logs.map(log => (
-                            <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
-                              <td className="py-3 pr-4 font-medium text-slate-700 dark:text-slate-300">{log.integration_key}</td>
-                              <td className="py-3 pr-4">
-                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                  log.status === 'success'
-                                    ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
-                                    : log.status === 'duplicate'
-                                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-                                    : 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400'
-                                }`}>
-                                  {log.status}
-                                </span>
-                              </td>
-                              <td className="py-3 pr-4 font-mono text-xs">
-                                {log.lead_id ? (
-                                  <Link
-                                    href={`/leads/${log.lead_id}`}
-                                    className="text-teal-600 dark:text-teal-400 hover:underline"
-                                  >
-                                    {log.lead_id.slice(0, 8)}…
-                                  </Link>
-                                ) : (
-                                  <span className="text-slate-400 dark:text-slate-500">—</span>
-                                )}
-                              </td>
-                              <td className="py-3 pr-4 text-xs text-red-500 max-w-[200px] truncate">
-                                {log.error_message || '—'}
-                              </td>
-                              <td className="py-3 text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                {new Date(log.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
-        <details className="group bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <summary className="cursor-pointer list-none px-5 py-4 font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors">
-            <span>Advanced: payloads and verification</span>
-            <svg className="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-            </svg>
-          </summary>
-          <div className="px-5 pb-5 pt-0 space-y-4 text-sm text-slate-600 dark:text-slate-400 border-t border-slate-100 dark:border-slate-700">
-            <p>
-              Incoming JSON is normalized automatically: common fields like <code className="text-xs bg-slate-100 dark:bg-slate-900 px-1 rounded">phone</code>,{' '}
-              <code className="text-xs bg-slate-100 dark:bg-slate-900 px-1 rounded">mobile</code>, Meta <code className="text-xs bg-slate-100 dark:bg-slate-900 px-1 rounded">field_data</code>, and Typeform{' '}
-              <code className="text-xs bg-slate-100 dark:bg-slate-900 px-1 rounded">answers</code> are mapped to your lead schema.
-            </p>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-500 uppercase tracking-wider mb-2">Example body (POST)</p>
-              <pre className="text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 overflow-x-auto leading-relaxed">
-{`{
-  "name": "Jane Doe",
-  "phone": "+919876543210",
-  "email": "jane@example.com",
-  "message": "Interested in 2BHK",
-  "source": "Custom webhook"
-}`}
-              </pre>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-500 uppercase tracking-wider mb-2">Secret verification (when a secret exists)</p>
-              <ul className="text-xs space-y-2 list-disc list-inside">
-                <li>
-                  <strong className="text-slate-700 dark:text-slate-300">Bearer</strong>: send{' '}
-                  <code className="bg-slate-100 dark:bg-slate-900 px-1 rounded">Authorization: Bearer …</code> with your revealed secret.
-                </li>
-                <li>
-                  <strong className="text-slate-700 dark:text-slate-300">HMAC</strong>: use header{' '}
-                  <code className="bg-slate-100 dark:bg-slate-900 px-1 rounded">x-hub-signature-256</code>,{' '}
-                  <code className="bg-slate-100 dark:bg-slate-900 px-1 rounded">x-webhook-signature</code>, or{' '}
-                  <code className="bg-slate-100 dark:bg-slate-900 px-1 rounded">x-signature</code> with value{' '}
-                  <code className="bg-slate-100 dark:bg-slate-900 px-1 rounded">sha256=…</code> over the raw JSON body.
-                </li>
-              </ul>
-            </div>
-            <p className="text-xs text-slate-500">
-              Use <strong className="text-slate-700 dark:text-slate-300">Test</strong> on a connected source to confirm end-to-end delivery without posting from your ads tool yet.
-            </p>
-          </div>
-        </details>
-      </div>
+            <Section title="Recent events" description="The last 40 payloads received from any source, including tests and rejections.">
+              {logs.length === 0 ? (
+                <p className="py-4 text-center text-sm text-[var(--fg-muted)]">No events received yet.</p>
+              ) : (
+                <div className="-mx-5 -my-5 overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
+                        <th className="px-5 py-3 font-semibold">When</th>
+                        <th className="px-3 py-3 font-semibold">Source</th>
+                        <th className="px-3 py-3 font-semibold">Result</th>
+                        <th className="px-5 py-3 font-semibold">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {logs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="whitespace-nowrap px-5 py-2.5 text-xs text-[var(--fg-muted)]">{when(log.created_at)}</td>
+                          <td className="px-3 py-2.5 text-xs">{log.integration_key.replace(/_/g, ' ')}</td>
+                          <td className="px-3 py-2.5"><Badge tone={statusTone(log.status)}>{log.status}</Badge></td>
+                          <td className="max-w-xs truncate px-5 py-2.5 text-xs text-[var(--fg-muted)]">
+                            {log.lead_id ? <a href={`/leads/${log.lead_id}`} className="hover:text-[var(--accent)]">Open lead</a> : log.error_message || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Section>
+          </>
+        )}
+      </Page>
     </AppShell>
   );
 }

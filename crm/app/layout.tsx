@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { NotificationProvider } from "./contexts/NotificationContext";
+import { WorkspaceProvider } from "./contexts/WorkspaceContext";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -41,7 +42,9 @@ export default function RootLayout({
         <Script id="theme-boot" strategy="beforeInteractive">
           {themeBootScript}
         </Script>
-        <NotificationProvider>{children}</NotificationProvider>
+        <WorkspaceProvider>
+          <NotificationProvider>{children}</NotificationProvider>
+        </WorkspaceProvider>
       </body>
     </html>
   );
