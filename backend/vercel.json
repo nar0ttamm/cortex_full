@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "regions": ["icn1"],
+  "regions": ["bom1"],
   "builds": [
     {
       "src": "server.js",
