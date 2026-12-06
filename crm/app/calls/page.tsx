@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, EmptyState, ErrorState, Skeleton, Segmented, Badge, fmtNumber } from '../components/ui';
 import { fetchCallsForTenant, type CallRow, type CallsView } from '@/lib/callsApi';
+import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { useTenantId } from '@/app/hooks/useTenantId';
 import { isCallStatusLive, labelForCallDbStatus } from '@/lib/callStatusUi';
 import type { CallMetrics } from '@/types';
@@ -52,6 +53,7 @@ function CallsContent() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openCall, setOpenCall] = useState<{ summary?: string; full_transcript?: string; segments?: { speaker: string; text: string; t?: number }[] } | null>(null);
   const callsRef = useRef<CallRow[]>([]);
   callsRef.current = calls;
 
@@ -98,6 +100,14 @@ function CallsContent() {
     } finally {
       setLoadingMore(false);
     }
+  };
+
+  const openTranscript = async (call: CallRow) => {
+    if (!tenantId) return;
+    const headers = await getBackendAuthHeaders();
+    const res = await fetch(`${(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '')}/v1/calls/${tenantId}/${call.id}`, { headers, cache: 'no-store' });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) setOpenCall(body.call);
   };
 
   const showFailures = view === 'failed';
@@ -176,7 +186,7 @@ function CallsContent() {
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {calls.map((c) => (
-                  <tr key={c.id} className="hover:bg-[var(--bg-warm)]/50">
+                  <tr key={c.id} className="cursor-pointer hover:bg-[var(--bg-warm)]/50" onClick={() => void openTranscript(c)}>
                     <td className="whitespace-nowrap px-5 py-3 text-xs text-[var(--fg-muted)]">
                       {c.created_at ? new Date(c.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
                     </td>
@@ -204,6 +214,20 @@ function CallsContent() {
           </div>
         )}
       </Section>
+
+      {openCall && (
+        <Section title="Transcript" description="Text only. Audio is not stored. Transcripts expire after 90 days unless a legal hold is set." actions={<button type="button" className="text-xs underline" onClick={() => setOpenCall(null)}>Close</button>}>
+          {Array.isArray(openCall.segments) && openCall.segments.length > 0 ? (
+            <ul className="space-y-2 text-sm">
+              {openCall.segments.map((seg, i) => (
+                <li key={i}><span className="font-semibold capitalize">{seg.speaker}</span>{typeof seg.t === 'number' ? <span className="text-[var(--fg-muted)]"> {seg.t}s</span> : null}: {seg.text}</li>
+              ))}
+            </ul>
+          ) : (
+            <pre className="whitespace-pre-wrap text-sm text-[var(--fg)]">{openCall.full_transcript || openCall.summary || 'No transcript stored for this call.'}</pre>
+          )}
+        </Section>
+      )}
 
       {hasMore && !loading && (
         <div className="flex justify-center">

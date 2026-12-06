@@ -12,6 +12,7 @@ const { startOutboundCall, StartCallError } = require('../services/startOutbound
 const { requireVoiceSecret } = require('../middleware/auth');
 const { seesAllLeads } = require('../services/leadAccess');
 const { ACTIVE_STATUSES, callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
+const { applyCallOutcome } = require('../services/campaignService');
 
 // Outcomes that should NOT trigger a retry
 const NO_RETRY_OUTCOMES = new Set([
@@ -99,11 +100,10 @@ router.post('/calls/result', requireVoiceSecret, asyncHandler(async (req, res) =
 
     const metadataUpdate = {
       ai_call_status: aiCallStatus,
-      call_transcript: transcript || '',
       call_result: oc,
       last_call_at: new Date().toISOString(),
       appointment_requested: Boolean(appointment_requested),
-      last_summary: summary || undefined,
+      last_summary: summary ? String(summary).slice(0, 500) : undefined,
     };
 
     let newStatus = null;
@@ -189,12 +189,20 @@ router.post('/calls/result', requireVoiceSecret, asyncHandler(async (req, res) =
       [call_id, callStatus, oc, duration_seconds || 0, lead_id, tenant_id]
     );
     await client.query(
-      `INSERT INTO call_transcripts (call_id, full_transcript, summary)
-       VALUES ($1, $2, $3)
+      `INSERT INTO call_transcripts (call_id, tenant_id, full_transcript, summary, segments, insights, expires_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, NOW() + INTERVAL '90 days')
        ON CONFLICT (call_id) DO UPDATE SET
+         tenant_id = COALESCE(call_transcripts.tenant_id, EXCLUDED.tenant_id),
          full_transcript = EXCLUDED.full_transcript,
-         summary = EXCLUDED.summary`,
-      [call_id, transcript || '', summary || '']
+         summary = EXCLUDED.summary,
+         segments = EXCLUDED.segments,
+         insights = EXCLUDED.insights,
+         expires_at = COALESCE(call_transcripts.expires_at, EXCLUDED.expires_at)`,
+      [
+        call_id, tenant_id, transcript || '', summary || '',
+        JSON.stringify(Array.isArray(req.body.segments) ? req.body.segments.slice(0, 400) : []),
+        JSON.stringify(req.body.insights && typeof req.body.insights === 'object' ? req.body.insights : {}),
+      ]
     );
 
     await client.query('COMMIT');
@@ -222,6 +230,14 @@ router.post('/calls/result', requireVoiceSecret, asyncHandler(async (req, res) =
 
         const callbackRaw = req.body.callback_time || req.body.callback_at || lead.callback_time || summary || '';
         const callbackIso = outcome === 'callback' ? parseCallbackWhen(callbackRaw) : parseCallbackWhen(lead.callback_time);
+        await applyCallOutcome({
+          tenantId: tenant_id,
+          callId: call_id,
+          leadId: lead_id,
+          outcome: oc,
+          systemFailure: ['dial_failed', 'technical_failure', 'failed'].includes(oc),
+          callbackIso,
+        }).catch((err) => console.warn('[calls/result] campaign outcome skipped:', err.message));
         if (outcome === 'callback' && callbackIso) {
           await db.query(
             `UPDATE leads
@@ -501,6 +517,24 @@ router.get('/calls/:tenantId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
   }
   delete call.assigned_to;
   return res.json({ call });
+}));
+
+router.post('/calls/:callId([0-9a-fA-F-]{36})/legal-hold', asyncHandler(async (req, res) => {
+  if (req.role !== 'admin') return res.status(403).json({ error: 'Only a workspace admin can place a legal hold' });
+  const hold = req.body?.hold !== false;
+  const reason = hold ? String(req.body?.reason || '').trim() : null;
+  if (hold && reason.length < 3) return res.status(400).json({ error: 'A reason is required for a legal hold' });
+  const r = await db.query(
+    `UPDATE call_transcripts ct SET legal_hold = $3, legal_hold_reason = $4, legal_hold_by = $5, legal_hold_at = CASE WHEN $3 THEN NOW() ELSE NULL END
+     FROM calls c
+     WHERE ct.call_id = c.id AND c.id = $1 AND c.tenant_id = $2
+     RETURNING ct.call_id, ct.legal_hold`,
+    [req.params.callId, req.tenantId, hold, reason, req.userId || null]
+  );
+  if (!r.rows[0]) return res.status(404).json({ error: 'Transcript not found' });
+  const { audit } = require('../services/audit');
+  await audit({ tenantId: req.tenantId, userId: req.userId, action: hold ? 'legal_hold_set' : 'legal_hold_cleared', entityType: 'call', entityId: req.params.callId, metadata: { reason } });
+  return res.json(r.rows[0]);
 }));
 
 module.exports = router;

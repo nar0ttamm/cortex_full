@@ -76,6 +76,16 @@ if TELNYX_PUBLIC_KEY:
 
 # In-memory store: call_control_id → call body dict
 _pending_calls: dict[str, dict] = {}
+# Recent webhook keys so Telnyx retries do not start a second stream.
+_seen_webhooks: set[str] = set()
+# Warm-transfer waits. The bot registers an Event; a bridged webhook sets it.
+_transfers: dict[str, dict] = {}
+
+
+def note_transfer(call_control_id: str, transfer_id: str, tenant_id: str) -> asyncio.Event:
+    event = asyncio.Event()
+    _transfers[call_control_id] = {"transfer_id": transfer_id, "tenant_id": tenant_id, "event": event, "status": "ringing"}
+    return event
 
 # call_control_ids whose media stream has already been started — guards
 # _begin_stream against being run twice for the same call.
@@ -278,6 +288,20 @@ async def _report_result(session: aiohttp.ClientSession, body: dict, outcome: st
         await asyncio.sleep(2 * attempt)
 
 
+async def _report_transfer(session: aiohttp.ClientSession, info: dict, status: str) -> None:
+    if not BACKEND_URL or not info.get("transfer_id"):
+        return
+    try:
+        await session.post(
+            f"{BACKEND_URL}/v1/calls/tools/transfer-result",
+            headers={"x-voice-secret": VOICE_SECRET, "Content-Type": "application/json"},
+            json={"transfer_id": info["transfer_id"], "tenant_id": info.get("tenant_id"), "status": status},
+            timeout=aiohttp.ClientTimeout(total=8),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"[server] transfer result failed: {exc}")
+
+
 async def _hangup_call(session: aiohttp.ClientSession, cc_id: str, reason: str) -> None:
     """Hang up a Telnyx call (e.g. when AMD detects voicemail)."""
     logger.info(f"[server] hanging up {cc_id} — {reason}")
@@ -450,6 +474,12 @@ async def telnyx_webhook(request: Request) -> JSONResponse:
     event_type = event.get("data", {}).get("event_type", "")
     payload    = event.get("data", {}).get("payload", {})
     cc_id      = payload.get("call_control_id", "")
+    dedupe_key = f"{ts}:{event_type}:{cc_id}"
+    if dedupe_key in _seen_webhooks:
+        return JSONResponse({"received": True, "duplicate": True})
+    _seen_webhooks.add(dedupe_key)
+    if len(_seen_webhooks) > 4000:
+        _seen_webhooks.clear()
 
     logger.info(f"[webhook] event_type={event_type} call_control_id={cc_id}")
 
@@ -465,7 +495,16 @@ async def telnyx_webhook(request: Request) -> JSONResponse:
     elif "streaming" in event_type:
         logger.warning(f"[webhook] STREAMING EVENT {event_type} payload={json.dumps(payload)}")
 
+    elif event_type == "call.bridged" and cc_id in _transfers:
+        _transfers[cc_id]["status"] = "bridged"
+        _transfers[cc_id]["event"].set()
+        info = _transfers[cc_id]
+        asyncio.create_task(_report_transfer(http, info, "bridged"))
+
     elif event_type in ("call.hangup", "call.failed"):
+        if cc_id in _transfers and _transfers[cc_id]["status"] == "ringing":
+            _transfers[cc_id]["status"] = "no_answer"
+            _transfers[cc_id]["event"].set()
         body = _pending_calls.pop(cc_id, None)
         streamed = cc_id in _streaming_started
         _streaming_started.discard(cc_id)

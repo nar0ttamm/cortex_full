@@ -20,30 +20,31 @@ API emails use `POST https://control.msg91.com/api/v5/email/send` with header `a
 ## Step by step
 
 1. **Account**: sign up at https://control.msg91.com, complete KYC, add balance for email.
-2. **Domain**: Email → Domains → Add Domain. Use a sending subdomain, e.g. `mail.cortexflow.in`.
-3. **DNS**: MSG91 shows the records for that domain (SPF TXT, DKIM TXT, and a bounce/return-path CNAME, plus recommended DMARC). Add them exactly as shown at your DNS provider for `cortexflow.in`, wait for propagation, then click Verify in MSG91. Add a DMARC record if you have none: `_dmarc.cortexflow.in TXT "v=DMARC1; p=none; rua=mailto:dmarc@cortexflow.in"`.
-4. **Sender**: decide the from address on the verified domain, e.g. `notifications@mail.cortexflow.in`, and a reply-to such as `hello@cortexflow.in`.
-5. **Templates**: Email → Templates → create one per key above. Use MSG91 variables in the template body. Variables CortexFlow passes:
-   - `lead_thanks`: `name`, `delay` (e.g. "2 minutes" until the AI calls)
-   - `lead_admin`: `name`, `phone`, `email`, `inquiry`
-   - `appt_booked_lead`: `name`, `when`
-   - `appt_booked_admin`: `name`, `phone`, `email`, `when`
-   - `team_invite`: `name`, `workspace`, `role`, `set_password_url`, `login_url`
-   Copy each template's **template ID** (slug).
-6. **Supabase Auth emails through MSG91**: in MSG91 Email → Domain Settings, enable **SMTP** for the domain and open **SMTP Integration** for the host, port, username, and password. In Supabase Dashboard → Authentication → Emails → **SMTP Settings**, enable custom SMTP with those values and sender `no-reply@mail.cortexflow.in`. Edit the Confirm signup and Reset password templates there. (Do not guess the SMTP host; use the one MSG91 shows.)
-7. **API key**: MSG91 → Authkey → create a key; restrict it by IP if you can (Vercel IPs vary, so leave unrestricted or use MSG91's whitelisting guidance).
-8. **Webhook**: Email → Webhook (New) → URL `https://cortex-backend-api.vercel.app/v1/msg91/webhook`, events delivered, opened, bounced, failed, unsubscribed. Add a custom header `x-msg91-webhook-secret: <the value of MSG91_WEBHOOK_SECRET>`.
+2. **Domain**: Email → Domains. The sending domain is the apex `cortexflow.in` (MSG91 domain id 52528). Do not use `mail.cortexflow.in`; that domain was added by mistake and is not verified.
+3. **DNS**: On `cortexflow.in`, SPF, DKIM, and MX are verified in MSG91. The return-path CNAME is `mailer91` → `email.mailer91.com`. Public DNS already resolves it; MSG91's domain-settings page can still show that one record as unverified while the domains list shows a green check. That is enough to send. DMARC is already `_dmarc` TXT `v=DMARC1; p=none`.
+4. **Sender**: from address `notifications@cortexflow.in`, display name `CortexFlow`, reply-to `hello@cortexflow.in`. This is the sender until a tenant connects their own mailbox. Signup and password reset stay on the domain SMTP.
+
+   A tenant connects Gmail or Outlook from CRM → Integrations with one click. That does not use MSG91 Email Connections and does not ask the tenant for DNS. CortexFlow’s Google app (`gmail.send`) or Microsoft app (`Mail.Send`) receives the token, and the API sends that message through the tenant’s mailbox. Until Google verifies the Gmail scope, only Google test users can connect Gmail. Work and school Outlook accounts may need their own admin to approve CortexFlow the first time. Provider send limits apply to that mailbox. The redirect URLs to add once are `https://cortex-backend-api.vercel.app/v1/email/mailboxes/gmail/callback` and `https://cortex-backend-api.vercel.app/v1/email/mailboxes/outlook/callback`.
+5. **Templates**: Email → Templates. HTML placeholders are `{{name}}` style. The API template id is the slug. Current slugs:
+   - `lead_thanks` → `lead_thanks` (Approved). Variables: `name`, `delay`
+   - `lead_admin` → `lead_admin` (Approved). Variables: `name`, `phone`, `email`, `inquiry`, `source`
+   - `appt_booked_lead` → `appt_booked_lead` (Approved). Variables: `name`, `when`
+   - `appt_booked_admin` → `appt_booked_admin` (Approved). Variables: `name`, `phone`, `email`, `when`
+   - `team_invite` → `team_invite_3` (MSG91 appended `_3`). Variables: `name`, `workspace`, `role`, `set_password_url`, `login_url`. Still Pending as of 16 Nov 2026. Do not send invites until it shows Approved. Do not resubmit it.
+6. **Supabase Auth emails through MSG91**: Custom SMTP is saved on the `cortex-crm-prod` project (Authentication → Emails → SMTP Settings). Host `smtp.mailer91.com`, port `587`, username `emailer@cortexflow.in`, sender `notifications@cortexflow.in`, display name `CortexFlow`. The password stays in MSG91 → Domain Settings → SMTP Integration (do not commit it). IP Security stays off so Supabase can connect. Confirm signup and Reset password still use Supabase's own templates.
+7. **API key**: Authkey `CortexFlowAPI` exists (Owner, IP Security off, no whitelisted IPs). It is stored on Vercel as `MSG91_AUTH_KEY`. Do not add an IP allowlist; Vercel egress addresses change.
+8. **Webhook**: Email → Webhook. One webhook per event, all posting to `https://cortex-backend-api.vercel.app/v1/msg91/webhook` with header `x-msg91-webhook-secret` set to `MSG91_WEBHOOK_SECRET`. Leave MSG91's default JSON payload as-is. Events created: On Delivered Events, On Failed Events, On Opened Events, On Unsubscribed Events, On Rejected Events (MSG91 has no separate bounce event; rejected is the closest). Do not run Test Run; it sends a real request.
 
 ## Vercel environment variables (`cortex-backend-api`, Production)
 
 | Name | Example | Notes |
 |---|---|---|
 | `MSG91_AUTH_KEY` | (from step 7) | Secret |
-| `MSG91_EMAIL_DOMAIN` | `mail.cortexflow.in` | Must be verified |
-| `MSG91_EMAIL_FROM` | `notifications@mail.cortexflow.in` | On the verified domain |
+| `MSG91_EMAIL_DOMAIN` | `cortexflow.in` | Verified apex domain |
+| `MSG91_EMAIL_FROM` | `notifications@cortexflow.in` | On the verified domain |
 | `MSG91_EMAIL_FROM_NAME` | `CortexFlow` | Optional |
 | `MSG91_EMAIL_REPLY_TO` | `hello@cortexflow.in` | Optional |
-| `MSG91_EMAIL_TEMPLATES` | `{"lead_thanks":"cf_lead_thanks","lead_admin":"cf_lead_admin","appt_booked_lead":"cf_appt_lead","appt_booked_admin":"cf_appt_admin","team_invite":"cf_team_invite"}` | JSON of key → MSG91 template ID |
+| `MSG91_EMAIL_TEMPLATES` | `{"lead_thanks":"lead_thanks","lead_admin":"lead_admin","appt_booked_lead":"appt_booked_lead","appt_booked_admin":"appt_booked_admin","team_invite":"team_invite_3"}` | JSON of key → MSG91 template slug |
 | `MSG91_WEBHOOK_SECRET` | long random string | Same as the webhook header |
 
 Remove any old `MSG91_WHATSAPP_*` variables; they are no longer read. Redeploy the API after changes.

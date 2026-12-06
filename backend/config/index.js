@@ -45,6 +45,10 @@ module.exports = {
   googleClientId: e(process.env.GOOGLE_CLIENT_ID),
   googleClientSecret: e(process.env.GOOGLE_CLIENT_SECRET),
   googleRedirectUri: e(process.env.GOOGLE_REDIRECT_URI),
+  googleEmailRedirectUri: e(process.env.GOOGLE_EMAIL_REDIRECT_URI),
+  microsoftClientId: e(process.env.MICROSOFT_CLIENT_ID),
+  microsoftClientSecret: e(process.env.MICROSOFT_CLIENT_SECRET),
+  microsoftEmailRedirectUri: e(process.env.MICROSOFT_EMAIL_REDIRECT_URI),
 
   // Meta OAuth (Phase 8 — Meta Lead Ads)
   metaAppId: e(process.env.META_APP_ID),

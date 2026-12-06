@@ -17,11 +17,10 @@ function buildEmailPayload({
   domain,
   replyTo,
   crqid,
+  integrationId,
 }) {
   if (!templateId) throw new Error('MSG91 email requires template_id');
   if (!to) throw new Error('MSG91 email requires a recipient');
-  if (!domain) throw new Error('MSG91 email requires a verified domain');
-  if (!fromEmail) throw new Error('MSG91 email requires a from address');
 
   const recipient = {
     to: [{ email: to, name: toName || undefined, ...(crqid ? { CRQID: crqid } : {}) }],
@@ -29,10 +28,17 @@ function buildEmailPayload({
   };
   const body = {
     template_id: templateId,
-    domain,
-    from: { email: fromEmail, name: fromName || undefined },
     recipients: [recipient],
   };
+  if (integrationId) {
+    // MSG91 Email Connection (Gmail or Outlook): the connected mailbox is the sender.
+    body.integration_id = integrationId;
+  } else {
+    if (!domain) throw new Error('MSG91 email requires a verified domain');
+    if (!fromEmail) throw new Error('MSG91 email requires a from address');
+    body.domain = domain;
+    body.from = { email: fromEmail, name: fromName || undefined };
+  }
   if (replyTo) body.reply_to = [{ email: replyTo }];
   return body;
 }

@@ -14,6 +14,8 @@ const { requireVoiceSecret } = require('../middleware/auth');
 const { searchProducts } = require('../services/productSelector');
 const { updateLeadMemory } = require('../services/leadIntentExtractor');
 const { callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
+const { retrieveKnowledge } = require('../services/kbIngest');
+const { FRESH_MS } = require('./presence');
 
 const router = Router();
 
@@ -137,6 +139,116 @@ router.post('/calls/tools/update-lead-memory', requireVoiceSecret, asyncHandler(
   return res.json({ status: 'updated', lead_id });
 }));
 
+router.post('/calls/tools/lookup-knowledge', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, project_id, campaign_id, query } = req.body || {};
+  if (!tenant_id || !query) return res.status(400).json({ error: 'tenant_id and query are required' });
+  const chunks = await retrieveKnowledge({
+    tenantId: tenant_id, projectId: project_id || null, campaignId: campaign_id || null, query, limit: 4,
+  });
+  return res.json({
+    chunks: chunks.map((c) => ({
+      ref: c.id, title: c.title, heading: c.heading, kind: c.kind, excerpt: String(c.content).slice(0, 700),
+    })),
+  });
+}));
+
+router.post('/calls/tools/request-transfer', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, lead_id, call_id, reason, summary } = req.body || {};
+  if (!tenant_id || !lead_id || !call_id) return res.status(400).json({ error: 'tenant_id, lead_id and call_id are required' });
+  const lead = await db.query('SELECT assigned_to FROM leads WHERE id = $1 AND tenant_id = $2', [lead_id, tenant_id]);
+  const targetId = lead.rows[0]?.assigned_to;
+  if (!targetId) {
+    return res.json({ available: false, reason: 'unassigned' });
+  }
+  const person = await db.query(
+    `SELECT up.id, up.phone, up.full_name, pr.available, pr.last_heartbeat_at, pr.current_call_id, pr.busy_until
+     FROM user_profiles up
+     LEFT JOIN user_presence pr ON pr.user_profile_id = up.id
+     WHERE up.id = $1 AND up.tenant_id = $2 AND up.is_active IS NOT FALSE`,
+    [targetId, tenant_id]
+  );
+  const row = person.rows[0];
+  const fresh = row?.last_heartbeat_at && Date.now() - new Date(row.last_heartbeat_at).getTime() < FRESH_MS;
+  const busy = Boolean(row?.current_call_id) && row?.busy_until && new Date(row.busy_until) > new Date();
+  const available = Boolean(row?.available && fresh && !busy && row.phone);
+  const transfer = await db.query(
+    `INSERT INTO call_transfers (tenant_id, call_id, lead_id, target_profile_id, status, reason, summary)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, status`,
+    [tenant_id, call_id, lead_id, targetId, available ? 'ringing' : 'unavailable', reason || null, summary ? String(summary).slice(0, 500) : null]
+  );
+  if (!available) {
+    await db.query(
+      `INSERT INTO lead_tasks (tenant_id, lead_id, assigned_to, type, title, notes, source, call_id)
+       VALUES ($1,$2,$3,'transfer_failed','Missed AI transfer', $4, 'ai', $5)`,
+      [tenant_id, lead_id, targetId, reason || 'Salesperson was not available', call_id]
+    ).catch(() => {});
+    return res.json({ available: false, reason: row ? 'unavailable' : 'unassigned', transfer_id: transfer.rows[0].id });
+  }
+  await db.query(
+    `UPDATE user_presence SET current_call_id = $2, busy_until = NOW() + INTERVAL '2 minutes', updated_at = NOW() WHERE user_profile_id = $1`,
+    [targetId, call_id]
+  );
+  return res.json({
+    available: true,
+    transfer_id: transfer.rows[0].id,
+    phone: row.phone,
+    name: row.full_name,
+    timeout_seconds: 8,
+  });
+}));
+
+router.post('/calls/tools/transfer-result', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { transfer_id, tenant_id, status, failure_reason } = req.body || {};
+  const allowed = new Set(['accepted', 'bridged', 'declined', 'no_answer', 'failed', 'completed']);
+  if (!allowed.has(status)) return res.status(400).json({ error: 'Invalid transfer status' });
+  const r = await db.query(
+    `UPDATE call_transfers SET status = $3, failure_reason = $4,
+        answered_at = CASE WHEN $3 = 'accepted' THEN NOW() ELSE answered_at END,
+        bridged_at = CASE WHEN $3 = 'bridged' THEN NOW() ELSE bridged_at END,
+        ended_at = CASE WHEN $3 IN ('declined','no_answer','failed','completed') THEN NOW() ELSE ended_at END,
+        updated_at = NOW()
+     WHERE id = $1 AND tenant_id = $2 RETURNING lead_id, call_id, target_profile_id, status`,
+    [transfer_id, tenant_id, status, failure_reason || null]
+  );
+  if (!r.rows[0]) return res.status(404).json({ error: 'Transfer not found' });
+  if (['declined', 'no_answer', 'failed', 'completed'].includes(status)) {
+    await db.query(
+      `UPDATE user_presence SET current_call_id = NULL, busy_until = NULL, updated_at = NOW() WHERE user_profile_id = $1`,
+      [r.rows[0].target_profile_id]
+    );
+  }
+  if (status === 'bridged') {
+    await db.query(`UPDATE campaign_leads SET transferred = true, updated_at = NOW() WHERE last_call_id = $1`, [r.rows[0].call_id]);
+  }
+  if (['declined', 'no_answer', 'failed'].includes(status)) {
+    await db.query(
+      `INSERT INTO lead_tasks (tenant_id, lead_id, assigned_to, type, title, notes, source, call_id)
+       VALUES ($1,$2,$3,'transfer_failed','Transfer was not answered','The AI kept the call.', 'ai', $4)`,
+      [tenant_id, r.rows[0].lead_id, r.rows[0].target_profile_id, r.rows[0].call_id]
+    ).catch(() => {});
+  }
+  return res.json({ transfer: r.rows[0] });
+}));
+
+router.post('/calls/tools/opt-out', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, lead_id } = req.body || {};
+  const lead = await db.query('SELECT phone FROM leads WHERE id = $1 AND tenant_id = $2', [lead_id, tenant_id]);
+  if (!lead.rows[0]) return res.status(404).json({ error: 'Lead not found' });
+  const { normalizeAddress } = require('../services/consent');
+  const address = normalizeAddress('call', lead.rows[0].phone);
+  await db.query(
+    `INSERT INTO communication_suppressions (tenant_id, channel, address, reason)
+     VALUES ($1, 'call', $2, 'opt_out_on_call') ON CONFLICT (tenant_id, channel, address) DO NOTHING`,
+    [tenant_id, address]
+  );
+  await db.query(
+    `UPDATE leads SET channel_consent = COALESCE(channel_consent, '{}'::jsonb) || '{"call":"opted_out"}'::jsonb, updated_at = NOW()
+     WHERE id = $1 AND tenant_id = $2`,
+    [lead_id, tenant_id]
+  );
+  return res.json({ suppressed: true });
+}));
+
 // POST /v1/calls/tools/log-analytics
 // Agent/voice service logs call quality metrics.
 router.post('/calls/tools/log-analytics', requireVoiceSecret, asyncHandler(async (req, res) => {
@@ -157,6 +269,8 @@ router.post('/calls/tools/log-analytics', requireVoiceSecret, asyncHandler(async
     outcome,
     retry_count,
     failure_reason,
+    latency,
+    state_timeline,
   } = req.body;
 
   if (!tenant_id) {
@@ -168,8 +282,8 @@ router.post('/calls/tools/log-analytics', requireVoiceSecret, asyncHandler(async
       `INSERT INTO call_analytics (call_id, tenant_id, project_id, lead_id,
          ring_duration_seconds, talk_duration_seconds, tool_call_count, barge_in_count,
          silence_count, filler_phrase_count, pickup_confirmed, appointment_booked,
-         callback_scheduled, outcome, retry_count, failure_reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+         callback_scheduled, outcome, retry_count, failure_reason, latency, state_timeline)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         call_id || null, tenant_id, project_id || null, lead_id || null,
         ring_duration_seconds || null, talk_duration_seconds || null,
@@ -178,6 +292,8 @@ router.post('/calls/tools/log-analytics', requireVoiceSecret, asyncHandler(async
         Boolean(pickup_confirmed), Boolean(appointment_booked),
         Boolean(callback_scheduled), outcome || null,
         retry_count || 0, failure_reason || null,
+        latency ? JSON.stringify(latency) : null,
+        state_timeline ? JSON.stringify(state_timeline) : null,
       ]
     );
   } catch (err) {

@@ -7,6 +7,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { GoogleAdsLogo, GoogleCalendarLogo, MetaLogo, SourceLogo } from '../components/BrandLogos';
 import { WhatsAppConnect } from './WhatsAppConnect';
+import { MailboxConnect } from './MailboxConnect';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -277,6 +278,7 @@ export default function IntegrationsPage() {
 
             <section id="messaging" className="scroll-mt-24 space-y-3">
               <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)]">Messaging</h2>
+              <MailboxConnect canManage={canManage} onNotice={setNotice} />
               <WhatsAppConnect isAdmin={workspace?.role === 'admin'} canManage={canManage} onNotice={setNotice} />
             </section>
             <section id="sources" className="scroll-mt-24 space-y-3">

@@ -9,6 +9,8 @@ const { Router } = require('express');
 const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
 const billing = require('../services/billing');
+const { getEntitlements } = require('../services/entitlements');
+const { auditFromReq } = require('../services/audit');
 
 const router = Router();
 
@@ -18,6 +20,22 @@ router.get('/billing/plans', (_req, res) => {
 
 router.get('/billing/status', asyncHandler(async (req, res) => {
   res.json(await billing.billingStatus(req.tenantId));
+}));
+
+router.get('/entitlements', asyncHandler(async (req, res) => {
+  res.json(await getEntitlements(req.tenantId));
+}));
+
+router.post('/billing/cancel', asyncHandler(async (req, res) => {
+  if (req.role !== 'admin') return res.status(403).json({ error: 'Only the workspace admin can cancel the plan' });
+  try {
+    const result = await billing.cancelSubscription(req.tenantId);
+    void auditFromReq(req, 'subscription_cancelled', 'tenant', req.tenantId, { access_until: result.access_until });
+    return res.json(result);
+  } catch (err) {
+    if (err instanceof billing.BillingError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
 }));
 
 router.post('/billing/checkout', asyncHandler(async (req, res) => {
@@ -58,7 +76,12 @@ router.post('/billing/razorpay/webhook', asyncHandler(async (req, res) => {
   }
   const payment = req.body?.payload?.payment?.entity || {};
   if ((event === 'payment.captured' || event === 'order.paid') && payment.order_id) {
-    await billing.markPaid(payment.order_id, payment.id, { source: 'webhook', event, status: payment.status });
+    await billing.markPaid(
+      payment.order_id,
+      payment.id,
+      { source: 'webhook', event, status: payment.status },
+      { amountPaise: payment.amount ?? null, currency: payment.currency || null }
+    );
   } else if (event === 'payment.failed' && payment.order_id) {
     await billing.markFailed(payment.order_id, { event, error: payment.error_description || null });
   }

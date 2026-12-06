@@ -15,7 +15,7 @@ const db = require('../db');
  * @param {string} opts.leadId
  * @returns {Promise<object>} call brief
  */
-async function buildCallContext({ tenantId, leadId }) {
+async function buildCallContext({ tenantId, leadId, campaignId = null }) {
   // ── 1. Lead ──────────────────────────────────────────────────────────────────
   const leadResult = await db.query(
     `SELECT id, name, phone, email, inquiry, source, status, project_id, assigned_to, metadata
@@ -94,6 +94,22 @@ async function buildCallContext({ tenantId, leadId }) {
   );
   const lastAppt = apptResult.rows[0] || null;
 
+  let agent = null;
+  try {
+    const agentRow = await db.query('SELECT * FROM agent_profiles WHERE tenant_id = $1', [tenantId]);
+    agent = agentRow.rows[0] || null;
+  } catch (_) { /* agent table missing on an old database */ }
+
+  let campaign = null;
+  if (campaignId) {
+    const camp = await db.query(
+      `SELECT id, name, objective, offer, instructions, context, knowledge_brief, project_id
+       FROM campaigns WHERE id = $1 AND tenant_id = $2`,
+      [campaignId, tenantId]
+    );
+    campaign = camp.rows[0] || null;
+  }
+
   // ── 8. Determine call type ─────────────────────────────────────────────────────
   const totalPrevCalls = prevCalls.length + (leadCtx?.call_count || 0);
   const callType = totalPrevCalls === 0 ? 'fresh' : 'follow_up';
@@ -149,9 +165,35 @@ async function buildCallContext({ tenantId, leadId }) {
       lead_location: leadCtx?.preferred_location || null,
       lead_property_type: leadCtx?.property_type || null,
     },
+    agent: agent ? {
+      name: agent.agent_name,
+      introduction: agent.introduction,
+      voice_id: agent.voice_id,
+      voice_style: agent.voice_style,
+      languages: agent.languages,
+      default_language: agent.default_language,
+      sales_methodology: agent.sales_methodology,
+      qualification_questions: agent.qualification_questions || [],
+      objection_handling: agent.objection_handling || [],
+      handoff_policy: agent.handoff_policy || {},
+      compliance_restrictions: agent.compliance_restrictions,
+      instructions: agent.instructions,
+    } : null,
+    campaign: campaign ? {
+      id: campaign.id,
+      name: campaign.name,
+      objective: campaign.objective,
+      offer: campaign.offer,
+      instructions: campaign.instructions,
+      opening: campaign.context?.opening || null,
+      selling_points: campaign.context?.selling_points || [],
+      desired_outcome: campaign.context?.desired_outcome || null,
+      knowledge_brief: campaign.knowledge_brief || null,
+    } : null,
     rules: {
       max_products_to_pitch: 3,
       do_not_discuss_other_projects: true,
+      never_invent_facts: true,
     },
     _meta: {
       lead_project_id: lead.project_id || null,

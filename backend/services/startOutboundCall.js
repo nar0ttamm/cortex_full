@@ -12,6 +12,8 @@ const { extractAndStoreIntent } = require('./leadIntentExtractor');
 const { trackUsage } = require('./usageTracker');
 const { resolveProject } = require('./projectResolver');
 const { callConsentDecision } = require('./callQueueService');
+const { assertCanCall, EntitlementError } = require('./entitlements');
+const { markCampaignLeadCalling } = require('./campaignService');
 
 class StartCallError extends Error {
   constructor(status, message, extra = {}) {
@@ -21,9 +23,17 @@ class StartCallError extends Error {
   }
 }
 
-async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
+async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId = null, campaignLeadId = null }) {
   if (!tenantId || !leadId) {
     throw new StartCallError(400, 'Missing required fields: tenant_id, lead_id');
+  }
+  if (!isDemo) {
+    try {
+      await assertCanCall(tenantId);
+    } catch (err) {
+      if (err instanceof EntitlementError) throw new StartCallError(err.status, err.message);
+      throw err;
+    }
   }
   if (!config.voiceServiceUrl) {
     throw new StartCallError(503, 'Voice service not configured. Set VOICE_SERVICE_URL.');
@@ -86,9 +96,9 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
   const callId = crypto.randomUUID();
 
   await db.query(
-    `INSERT INTO calls (id, tenant_id, lead_id, phone, status, project_id, started_at, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, 'initiating', $5, NOW(), NOW(), NOW())`,
-    [callId, tenantId, leadId, lead.phone, lead.project_id || null]
+    `INSERT INTO calls (id, tenant_id, lead_id, phone, status, project_id, campaign_id, started_at, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 'initiating', $5, $6, NOW(), NOW(), NOW())`,
+    [callId, tenantId, leadId, lead.phone, lead.project_id || null, campaignId]
   );
 
   let call_brief = null;
@@ -100,7 +110,7 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
       inquiry: lead.inquiry || '',
     }).catch(() => {});
 
-    const callContext = await buildCallContext({ tenantId, leadId });
+    const callContext = await buildCallContext({ tenantId, leadId, campaignId });
     let initial_products = [];
     if (lead.project_id) {
       initial_products = await selectProducts({
@@ -162,6 +172,7 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false }) {
     // Only dials the voice service accepted are usage; pre-dial failures are not.
     void trackUsage(tenantId, 'calls_attempted').catch(() => {});
     if (isDemo) void trackUsage(tenantId, 'demo_calls_used').catch(() => {});
+    await markCampaignLeadCalling(campaignLeadId, callId);
     await db.query(
       `UPDATE leads
        SET metadata   = COALESCE(metadata, '{}') || '{"call_initiated":true}'::jsonb,

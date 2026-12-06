@@ -14,6 +14,7 @@
 const { Router } = require('express');
 const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
+const { requireRole } = require('../middleware/access');
 
 const router = Router();
 
@@ -40,7 +41,7 @@ router.get('/projects', asyncHandler(async (req, res) => {
 }));
 
 // POST /v1/projects
-router.post('/projects', asyncHandler(async (req, res) => {
+router.post('/projects', requireRole(), asyncHandler(async (req, res) => {
   const {
     tenantId, name, description, leadSource,
     products = [], teamId, newTeamName,
@@ -173,7 +174,7 @@ router.get('/projects/:id', asyncHandler(async (req, res) => {
 }));
 
 // PATCH /v1/projects/:id
-router.patch('/projects/:id', asyncHandler(async (req, res) => {
+router.patch('/projects/:id', requireRole(), asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { tenantId, name, description, status, teamId } = req.body;
 

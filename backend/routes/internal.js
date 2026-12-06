@@ -24,6 +24,8 @@ const {
 const { classifyDialError, nextQueueStatus, retryDelayMinutes } = require('../services/queuePolicy');
 const { requireCronSecret } = require('../middleware/auth');
 const { startOutboundCall, StartCallError } = require('../services/startOutboundCall');
+const { tickCampaigns, releaseLock } = require('../services/campaignService');
+const { audit } = require('../services/audit');
 
 const router = Router();
 
@@ -71,10 +73,24 @@ async function recoverStaleProcessing() {
   ).catch((err) => console.warn('[queue-worker] stale recovery skipped:', err.message));
 }
 
+async function purgeExpiredTranscripts() {
+  const removed = await db.query(
+    `UPDATE call_transcripts
+     SET full_transcript = '', summary = '', segments = '[]'::jsonb, insights = '{}'::jsonb
+     WHERE expires_at IS NOT NULL AND expires_at < NOW() AND legal_hold = false AND full_transcript <> ''
+     RETURNING call_id, tenant_id`
+  );
+  for (const row of removed.rows) {
+    await audit({ tenantId: row.tenant_id, action: 'transcript_expired', entityType: 'call', entityId: row.call_id, metadata: {} });
+  }
+  return removed.rowCount;
+}
+
 async function runQueueWorker() {
   if (process.env.CALL_QUEUE_ENABLED !== 'true') {
     return { skipped: true, reason: 'CALL_QUEUE_ENABLED is not true. Automatic dialing stays off until an operator enables it.' };
   }
+  await tickCampaigns().catch((err) => console.warn('[queue-worker] campaign tick skipped:', err.message));
   if (!config.voiceServiceUrl) {
     return { skipped: true, reason: 'VOICE_SERVICE_URL not configured' };
   }
@@ -101,7 +117,7 @@ async function runQueueWorker() {
     if (processed >= slots) break;
 
     // Daily attempt gate
-    const eligible = await canAttemptLead(job.lead_id);
+    const eligible = job.campaign_id ? true : await canAttemptLead(job.lead_id);
     if (!eligible) {
       await updateQueueStatus(job.id, 'max_attempts_reached', {
         failureReason: 'Max 2 attempts per day reached',
@@ -147,11 +163,23 @@ async function runQueueWorker() {
       const leadId = job.lead_id;
 
       try {
-        const result = await startOutboundCall({ tenantId, leadId });
+        const result = await startOutboundCall({
+          tenantId, leadId, campaignId: job.campaign_id || null, campaignLeadId: job.campaign_lead_id || null,
+        });
         await updateQueueStatus(job.id, 'calling', { callId: result.call_id });
         processed++;
       } catch (err) {
         const message = err instanceof StartCallError ? err.message : err.message;
+        if (job.campaign_lead_id && err instanceof StartCallError && [402, 423, 429].includes(err.status)) {
+          await db.query(
+            `UPDATE call_queue SET attempt_count = GREATEST(attempt_count - 1, 0), status = 'retry_scheduled',
+               scheduled_at = NOW() + INTERVAL '30 minutes', failure_reason = $2, updated_at = NOW() WHERE id = $1`,
+            [job.id, message.slice(0, 300)]
+          );
+          if (job.phone) await releaseLock(tenantId, job.phone);
+          skipped++;
+          continue;
+        }
         errors.push(`job ${job.id}: ${message}`);
         const classified = classifyDialError({
           status: err instanceof StartCallError ? err.status : 0,
@@ -166,6 +194,16 @@ async function runQueueWorker() {
           await scheduleRetry(job.id, retryDelayMinutes(job.claimed_attempts || 1));
         } else {
           await updateQueueStatus(job.id, next, { failureReason: message });
+        }
+        if (job.campaign_lead_id) {
+          if (job.phone) await releaseLock(tenantId, job.phone);
+          if (next !== 'retry_scheduled') {
+            await db.query(
+              `UPDATE campaign_leads SET status = 'technical_failure', last_outcome = 'dial_failed', updated_at = NOW()
+               WHERE id = $1 AND status = 'queued'`,
+              [job.campaign_lead_id]
+            );
+          }
         }
         if (err instanceof StartCallError && err.status === 409) skipped++;
       }
@@ -186,7 +224,11 @@ const processPendingCalls = asyncHandler(async (req, res) => {
 
 const processReminders = asyncHandler(async (req, res) => {
   const result = await runReminderJob();
-  return res.json({ status: 'ok', ...result });
+  const transcripts_purged = await purgeExpiredTranscripts().catch((err) => {
+    console.warn('[reminders] transcript purge skipped:', err.message);
+    return 0;
+  });
+  return res.json({ status: 'ok', ...result, transcripts_purged });
 });
 
 const processQueueWorker = asyncHandler(async (req, res) => {

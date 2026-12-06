@@ -12,6 +12,7 @@
 const { Router } = require('express');
 const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
+const { getEntitlements, requireActive, requireRoom, EntitlementError, sendEntitlementError } = require('../services/entitlements');
 
 const router = Router();
 
@@ -91,6 +92,14 @@ router.post('/users/create', asyncHandler(async (req, res) => {
   }
   if (req.role && !['admin', 'manager'].includes(req.role)) {
     return res.status(403).json({ error: 'Only admins and managers can add people' });
+  }
+  try {
+    const ent = await getEntitlements(tenantId);
+    requireActive(ent);
+    requireRoom(ent, 'users', 1, 'team members');
+  } catch (err) {
+    if (err instanceof EntitlementError) return sendEntitlementError(res, err);
+    throw err;
   }
 
   // Use Supabase Admin API to create the auth user

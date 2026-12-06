@@ -25,7 +25,10 @@ app.use(cors({
     if (process.env.NODE_ENV !== 'production') return cb(null, true);
     return cb(null, false);
   },
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-voice-secret', 'x-admin-token'],
+  allowedHeaders: [
+    'Content-Type', 'Authorization', 'x-voice-secret', 'x-admin-token',
+    'x-file-name', 'x-mime-type', 'x-scope', 'x-kind', 'x-title', 'x-project-id', 'x-campaign-id', 'x-replace-group',
+  ],
 }));
 app.use(express.json({
   limit: '1mb',
@@ -60,6 +63,16 @@ app.use('/v1/calls/start', rateLimit({
   max: 20,
   keyFn: (req) => `call:${req.tenantId || clientIp(req)}`,
 }));
+app.use('/v1/campaigns', rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyFn: (req) => `campaign:${req.tenantId || clientIp(req)}`,
+}));
+app.use('/v1/kb/documents/upload', rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  keyFn: (req) => `kb:${req.tenantId || clientIp(req)}`,
+}));
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
 const db = require('./db');
@@ -93,6 +106,7 @@ app.use('/v1', require('./routes/credentials'));
 app.use('/v1', require('./routes/admin'));
 app.use('/v1', require('./routes/internal'));
 app.use('/v1', require('./routes/email'));
+app.use('/v1', require('./routes/emailMailboxes'));
 // New: AI voice calling engine endpoints
 app.use('/v1', require('./routes/newCalls'));
 // New: Universal lead integration engine endpoints
@@ -117,6 +131,11 @@ app.use('/v1', require('./routes/googleAdsWebhook'));
 app.use('/v1', require('./routes/msg91Webhook'));
 // V3: Agent runtime tools (product search, lead memory, analytics)
 app.use('/v1', require('./routes/callTools'));
+app.use('/v1', require('./routes/campaigns'));
+app.use('/v1', require('./routes/agent'));
+app.use('/v1', require('./routes/platform'));
+app.use('/v1', require('./routes/knowledgeDocuments'));
+app.use('/v1', require('./routes/presence'));
 
 // ─── Global Error Handler ─────────────────────────────────────────────────────
 // eslint-disable-next-line no-unused-vars

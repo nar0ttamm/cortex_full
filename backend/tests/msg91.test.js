@@ -26,6 +26,20 @@ test('email payload uses the documented template contract and CRQID', () => {
   assert.equal(payload.html, undefined);
 });
 
+test('a Gmail or Outlook connection sends with integration_id and no from address', () => {
+  const payload = buildEmailPayload({
+    templateId: 'lead_thanks',
+    to: 'lead@example.com',
+    variables: { name: 'Asha' },
+    integrationId: 'conn_123',
+    replyTo: 'hello@cortexflow.in',
+  });
+  assert.equal(payload.integration_id, 'conn_123');
+  assert.equal(payload.domain, undefined);
+  assert.equal(payload.from, undefined);
+  assert.equal(payload.reply_to[0].email, 'hello@cortexflow.in');
+});
+
 test('a queued email response is not treated as delivered', () => {
   const result = interpretEmailResponse(200, {
     status: 'success',

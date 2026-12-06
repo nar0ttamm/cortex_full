@@ -139,6 +139,13 @@ async function requireUser(req, res, next) {
       return res.status(403).json({ error: 'Tenant mismatch' });
     }
 
+    // Routes that read tenantId from the request always get the session tenant,
+    // so an omitted field can never widen or break a tenant-scoped query.
+    if (req.query && !req.query.tenantId && !req.query.tenant_id) req.query.tenantId = req.tenantId;
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body) && !req.body.tenantId && !req.body.tenant_id) {
+      req.body.tenantId = req.tenantId;
+    }
+
     return next();
   } catch (err) {
     console.error('[auth] requireUser failed:', err.message);
@@ -203,6 +210,8 @@ function isPublicPath(path) {
     '/v1/meta/webhook',
     '/v1/meta/callback',
     '/v1/google-calendar/callback',
+    '/v1/email/mailboxes/gmail/callback',
+    '/v1/email/mailboxes/outlook/callback',
     '/v1/google-ads/lead/',
     '/v1/msg91/webhook',
     '/v1/billing/plans',

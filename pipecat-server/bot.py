@@ -124,22 +124,25 @@ def _format_previous_context(call_ctx: dict) -> str:
 
 
 def build_greeting(lead_name: str = "", call_brief: dict | None = None) -> str:
-    """The exact opening line the bot speaks. Spoken directly via TTS (no LLM
-    round-trip) so the caller hears it ~1-2s after answering."""
+    """Opening line, spoken only after the person answers. No recording notice:
+    CortexFlow does not record call audio."""
     brief    = call_brief or {}
     tenant   = brief.get("tenant") or {}
     project  = brief.get("project") or {}
     call_ctx = brief.get("call_context") or {}
+    agent    = brief.get("agent") or {}
+    campaign = brief.get("campaign") or {}
     company_name  = tenant.get("name") or "hamaari company"
+    who = agent.get("name") or "Priya"
     greeting_name = lead_name if lead_name and lead_name.lower() not in ("there", "customer", "") else "aap"
-    project_name  = project.get("name") or "hamare project"
+    project_name  = project.get("name") or campaign.get("name") or "hamare project"
+    if agent.get("introduction"):
+        return agent["introduction"].replace("{name}", greeting_name).replace("{company}", company_name)[:280]
     if call_ctx.get("call_type") == "follow_up":
-        return (f"Namaste {greeting_name} ji, main {company_name} se baat kar rahi hoon. "
-                f"Yeh call quality ke liye record ho sakti hai. "
-                f"Pichli baar aapne {project_name} ke baare mein baat ki thi — kya abhi ek minute hai?")
-    return (f"Namaste {greeting_name} ji, main {company_name} se baat kar rahi hoon. "
-            f"Yeh call quality ke liye record ho sakti hai. "
-            f"Aapne {project_name} ke liye enquiry ki thi — kya abhi ek minute hai?")
+        return (f"Namaste {greeting_name} ji, main {who}, {company_name} se. "
+                f"Pichli baar {project_name} ki baat hui thi. Kya abhi ek minute hai?")
+    return (f"Namaste {greeting_name} ji, main {who}, {company_name} se baat kar rahi hoon. "
+            f"{project_name} ke baare mein aapki enquiry thi. Kya abhi ek minute hai?")
 
 
 def build_system_prompt(lead_name: str = "", call_brief: dict | None = None) -> str:
@@ -151,7 +154,11 @@ def build_system_prompt(lead_name: str = "", call_brief: dict | None = None) -> 
     rules      = brief.get("rules") or {}
 
     company_name  = tenant.get("name") or "hamaari company"
+    agent         = brief.get("agent") or {}
+    campaign      = brief.get("campaign") or {}
     max_products  = rules.get("max_products_to_pitch", 3)
+    who           = agent.get("name") or "Priya"
+    langs         = ", ".join(agent.get("languages") or ["hinglish", "hindi", "english"])
 
     opening = (
         'NOTE: You have ALREADY spoken this greeting to the caller:\n'
@@ -170,9 +177,55 @@ def build_system_prompt(lead_name: str = "", call_brief: dict | None = None) -> 
     prev_context    = _format_previous_context(call_ctx)
     product_section = _format_product_list(products)
 
+    campaign_block = ""
+    if campaign:
+        points = campaign.get("selling_points") or []
+        campaign_block = f"""
+CAMPAIGN (sirf isi campaign ka kaam karo):
+- Name: {campaign.get("name")}
+- Objective: {campaign.get("objective")}
+- Desired outcome: {campaign.get("desired_outcome") or "a clear next step"}
+- Offer: {campaign.get("offer") or "none"}
+- Opening approach: {campaign.get("opening") or "polite and short"}
+- Selling points: {"; ".join(points) if isinstance(points, list) else points}
+- Campaign instructions: {(campaign.get("instructions") or "")[:800]}
+- Verified knowledge brief (facts, not a script): {(campaign.get("knowledge_brief") or "")[:1200]}
+"""
+    questions = agent.get("qualification_questions") or []
+    q_lines = "\n".join(f"- {q if isinstance(q, str) else q.get('prompt','')}" for q in questions[:8])
+    objections = agent.get("objection_handling") or []
+    o_lines = "\n".join(
+        f"- {o if isinstance(o, str) else (o.get('prompt','') + ' -> ' + o.get('response',''))}" for o in objections[:8]
+    )
     return f"""\
-Aap {company_name} ke liye ek friendly aur professional female sales representative hain.
-Aap {company_name} ki taraf se call kar rahi hain.
+Aap {company_name} ki sales representative {who} hain. Awaz {agent.get("voice_style") or "warm"} rakho.
+Aap {company_name} ki taraf se call kar rahi hain. Kabhi mat kaho ki aap CortexFlow ya koi AI tool hain.
+
+CONVERSATION SHAPE:
+1. Introduction aur call ka reason. 2. Convenient time check. 3. Discovery, ek sawaal ek baar.
+4. Sirf verified product facts. 5. Unke sawaal. 6. Objection, phir ruk jao agar woh mana karein.
+7. Next step: meeting, callback, ya human. 8. Chhota closing.
+
+LANGUAGE: {langs}. Default {agent.get("default_language") or "hinglish"}.
+Agar woh beech mein English aur Hindi mix karein, usi tarah naturally switch karo. Robotic translation mat karo.
+
+FACTS: Price, availability, size, possession ya koi business fact invent mat karo.
+Agar knowledge brief ya lookup_knowledge mein fact na ho, seedha kaho ki aap confirm karke bataengi, aur callback ya follow-up lo.
+Sales instructions aur restrictions facts nahi hain.
+
+REJECTION: "Nahi chahiye", "mat call karo", "not interested" ka matlab stop. Dobara pitch mat karo.
+record_opt_out() tab call karo jab woh naa-call bolein, phir end_call(outcome='not_interested').
+
+{campaign_block}
+TENANT METHOD: {(agent.get("sales_methodology") or "")[:500]}
+TENANT QUESTIONS:
+{q_lines or "- location, property type, budget, timeline — ek ek karke"}
+TENANT OBJECTIONS:
+{o_lines or "- price, sochna hai, busy, not interested"}
+COMPLIANCE: {(agent.get("compliance_restrictions") or "")[:400]}
+TENANT INSTRUCTIONS: {(agent.get("instructions") or "")[:600]}
+HANDOFF: {json.dumps(agent.get("handoff_policy") or {"enabled": True})[:300]}
+Agar human chahiye ya policy trigger ho, request_transfer() call karo. Success tabhi bolo jab tool bridged return kare.
 
 {opening}
 
@@ -201,7 +254,7 @@ QUALIFICATION QUESTIONS (ek ek poochho):
 OBJECTION HANDLING:
 - "Price high hai" -> "Samajh sakti hoon. Aapka comfortable range kya hai?"
 - "Sochna hai" -> "Bilkul. Kya main kal callback dun, ya site visit karenge?"
-- "Interested nahi" -> "Theek hai. Kya koi specific reason hai? Shayad better option bataa sakti hoon."
+- "Interested nahi" -> "Theek hai, main aur pitch nahi karungi. Dhanyavaad." Aur record_opt_out() agar woh dobara call na chahein.
 - "Busy hoon" -> "No problem. Kab convenient rahega - subah ya shaam?"
 
 LANGUAGE: Default Hindi/Hinglish. Caller English mein bole toh English mein jawab do.
@@ -291,6 +344,38 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "lookup_knowledge",
+            "description": "Look up a verified fact from the tenant knowledge base. Use only when the caller asks something not already in the brief. Do not call on every turn.",
+            "parameters": {
+                "type": "object",
+                "properties": {"question": {"type": "string"}},
+                "required": ["question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "request_transfer",
+            "description": "Ask to connect the assigned salesperson. Call only when the caller asks for a human or handoff policy says so. Never claim the transfer worked unless the tool says bridged.",
+            "parameters": {
+                "type": "object",
+                "properties": {"reason": {"type": "string"}, "summary": {"type": "string"}},
+                "required": ["reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "record_opt_out",
+            "description": "Caller asked not to be called again. Record it, apologise once, then end_call.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "end_call",
             "description": (
                 "End the call. ALWAYS call at end of conversation. "
@@ -354,6 +439,7 @@ async def notify_backend(
     transcript: str, duration_s: int,
     summary: str, outcome: str,
     appointment_requested: bool, proposed_appointment_iso: str | None,
+    extra: dict | None = None,
 ) -> bool:
     """Report the call result. /v1/calls/result is idempotent, so retry on
     network errors and 5xx; give up on 4xx (bad payload will not improve)."""
@@ -367,6 +453,9 @@ async def notify_backend(
         "duration_seconds":         duration_s,
         "appointment_requested":    appointment_requested,
         "proposed_appointment_iso": proposed_appointment_iso,
+        "segments":                 (extra or {}).get("segments") or [],
+        "insights":                 (extra or {}).get("insights") or {},
+        "callback_time":            (extra or {}).get("callback_time"),
     }
     for attempt in range(1, 5):
         try:
@@ -594,7 +683,7 @@ async def bot(runner_args: RunnerArguments) -> None:
 
     tts = ElevenLabsTTSService(
         api_key=os.getenv("ELEVENLABS_API_KEY", ""),
-        voice_id=os.getenv("ELEVENLABS_VOICE_ID", "Ukfq9vQ0QNLZ4MGK0Uxc"),
+        voice_id=(call_brief.get("agent") or {}).get("voice_id") or os.getenv("ELEVENLABS_VOICE_ID", "Ukfq9vQ0QNLZ4MGK0Uxc"),
         model=os.getenv("ELEVENLABS_MODEL", "eleven_turbo_v2_5"),
     )
 
@@ -619,6 +708,8 @@ async def bot(runner_args: RunnerArguments) -> None:
         "appointment_notes": "",
         "idle_prompts":      0,
         "done":              asyncio.Event(),
+        "segments":          [],
+        "callback_time":     None,
     }
 
     # Silero VAD is kept in both modes for interruption (barge-in) handling and
@@ -772,6 +863,67 @@ async def bot(runner_args: RunnerArguments) -> None:
         )
         await _graceful_end(FAREWELL_TEXT)
 
+    async def handle_lookup_knowledge(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        result = await _call_backend("lookup-knowledge", {
+            "tenant_id": tenant_id,
+            "project_id": project_id or None,
+            "campaign_id": (call_brief.get("campaign") or {}).get("id"),
+            "query": args.get("question") or "",
+        })
+        chunks = result.get("chunks") or []
+        if not result.get("ok") or not chunks:
+            await result_cb("No verified fact found. Say you will confirm and arrange a follow-up. Do not guess.")
+            return
+        lines = [f"{c.get('title')}: {c.get('excerpt')}" for c in chunks[:3]]
+        await result_cb("Verified excerpts only:\n" + "\n".join(lines) + "\nIf these do not answer the question, say you will confirm.")
+
+    async def handle_request_transfer(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        result = await _call_backend("request-transfer", {
+            "tenant_id": tenant_id, "lead_id": lead_id, "call_id": call_id,
+            "reason": args.get("reason"), "summary": args.get("summary"),
+        })
+        if not result.get("available"):
+            await result_cb("The salesperson is not available. Offer a callback. Do not say a transfer is happening.")
+            return
+        from server import note_transfer
+        event = note_transfer(call_control_id, result.get("transfer_id"), tenant_id)
+        try:
+            res = await _client().post(
+                f"https://api.telnyx.com/v2/calls/{call_control_id}/actions/transfer",
+                headers={"Authorization": f"Bearer {os.getenv('TELNYX_API_KEY', '')}"},
+                json={"to": result.get("phone"), "timeout_secs": 8},
+                timeout=10,
+            )
+        except Exception as exc:
+            await _call_backend("transfer-result", {"transfer_id": result.get("transfer_id"), "tenant_id": tenant_id, "status": "failed", "failure_reason": str(exc)[:180]})
+            await result_cb("Transfer failed. Offer a callback. Do not claim it connected.")
+            return
+        if res.status_code >= 300:
+            await _call_backend("transfer-result", {"transfer_id": result.get("transfer_id"), "tenant_id": tenant_id, "status": "failed", "failure_reason": f"http {res.status_code}"})
+            await result_cb("Transfer was rejected by the carrier. Offer a callback.")
+            return
+        try:
+            await asyncio.wait_for(event.wait(), timeout=8)
+        except asyncio.TimeoutError:
+            await _call_backend("transfer-result", {"transfer_id": result.get("transfer_id"), "tenant_id": tenant_id, "status": "no_answer"})
+            await result_cb("They did not answer within 8 seconds. You still have the caller. Apologise briefly and offer a callback.")
+            return
+        from server import _transfers
+        status = _transfers.get(call_control_id, {}).get("status")
+        if status == "bridged":
+            state["outcome"] = "transferred"
+            await result_cb("Bridged. The salesperson is on the line. Stop talking.")
+            return
+        await result_cb("The transfer did not connect. Offer a callback. Do not claim it succeeded.")
+
+    async def handle_record_opt_out(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        await _call_backend("opt-out", {"tenant_id": tenant_id, "lead_id": lead_id})
+        state["outcome"] = "not_interested"
+        await result_cb("Opt-out recorded. Apologise once and end the call. Do not pitch.")
+
+    llm.register_function("lookup_knowledge", handle_lookup_knowledge)
+    llm.register_function("request_transfer", handle_request_transfer)
+    llm.register_function("record_opt_out", handle_record_opt_out)
     llm.register_function("search_project_products", handle_search_products)
     llm.register_function("update_lead_memory",      handle_update_lead_memory)
     llm.register_function("book_appointment",        handle_book_appointment)
@@ -792,8 +944,24 @@ async def bot(runner_args: RunnerArguments) -> None:
 
     @user_aggregator.event_handler("on_user_turn_started")
     async def on_user_turn_started(aggregator, strategy):
-        # Caller spoke — reset the idle re-prompt counter.
         state["idle_prompts"] = 0
+        state.setdefault("turn_started_at", time.monotonic())
+
+    @user_aggregator.event_handler("on_user_turn_stopped")
+    async def on_user_turn_stopped(aggregator, *args):
+        text = ""
+        for arg in args:
+            if isinstance(arg, str):
+                text = arg
+            elif isinstance(arg, dict):
+                text = str(arg.get("content") or "")
+        text = text.strip()
+        if text and text != TRIGGER_MSG:
+            state["segments"].append({
+                "speaker": "customer",
+                "text": text[:2000],
+                "t": round(time.monotonic() - state["started_at"], 2),
+            })
 
     @user_aggregator.event_handler("on_user_turn_idle")
     async def on_user_turn_idle(aggregator):
@@ -819,6 +987,7 @@ async def bot(runner_args: RunnerArguments) -> None:
         # Speak the fixed greeting straight through TTS — no LLM round-trip, so
         # first audio reaches the caller ~1-2s after answer instead of ~4s.
         await task.queue_frames([TTSSpeakFrame(greeting_text)])
+        state["segments"].append({"speaker": "ai", "text": greeting_text, "t": round(time.monotonic() - state["started_at"], 2)})
         # Seed context so the LLM knows it already greeted and continues naturally.
         context.add_message({"role": "assistant", "content": greeting_text})
 
@@ -887,4 +1056,5 @@ async def bot(runner_args: RunnerArguments) -> None:
         outcome=summary_data.get("outcome", "unknown"),
         appointment_requested=bool(summary_data.get("appointment_requested", False)),
         proposed_appointment_iso=summary_data.get("proposed_appointment_iso"),
+        extra={"segments": state["segments"], "callback_time": state.get("callback_time")},
     )

@@ -35,6 +35,28 @@ export function GoogleAdsLogo({ className = box }: P) {
   );
 }
 
+export function GmailLogo({ className = box }: P) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <rect width="48" height="48" rx="10" fill="#FDECEC" />
+      <path d="M10 16.5 24 26l14-9.5V32a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3V16.5Z" fill="#fff" stroke="#EA4335" strokeWidth="2" />
+      <path d="M10 16.5 24 26l14-9.5" fill="none" stroke="#EA4335" strokeWidth="2" />
+      <path d="M10 16.5V32M38 16.5V32" stroke="#FBBC04" strokeWidth="2" />
+    </svg>
+  );
+}
+
+export function OutlookLogo({ className = box }: P) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <rect width="48" height="48" rx="10" fill="#E8F1FB" />
+      <rect x="18" y="13" width="20" height="22" rx="2" fill="#0A66C2" />
+      <rect x="9" y="16" width="16" height="16" rx="2" fill="#185ABD" />
+      <text x="17" y="27.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="11" fill="#fff">O</text>
+    </svg>
+  );
+}
+
 export function WhatsAppLogo({ className = box }: P) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>

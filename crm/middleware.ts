@@ -16,6 +16,10 @@ const PROTECTED_PREFIXES = [
   '/projects',
   '/usage',
   '/billing',
+  '/campaigns',
+  '/agent',
+  '/knowledge',
+  '/platform',
   '/welcome',
   '/reset-password/update',
 ];

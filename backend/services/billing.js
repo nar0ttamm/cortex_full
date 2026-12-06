@@ -84,7 +84,7 @@ function webhookSignatureValid(rawBody, signature) {
 }
 
 /** Mark an order paid once and extend the tenant's period. Safe to call repeatedly. */
-async function markPaid(orderId, paymentId, raw = {}) {
+async function markPaid(orderId, paymentId, raw = {}, { amountPaise = null, currency = null } = {}) {
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
@@ -97,6 +97,12 @@ async function markPaid(orderId, paymentId, raw = {}) {
     if (payment.status === 'paid') {
       await client.query('ROLLBACK');
       return { applied: false, reason: 'already_paid', tenant_id: payment.tenant_id };
+    }
+    if ((amountPaise !== null && Number(amountPaise) !== Number(payment.amount_paise))
+      || (currency && String(currency).toUpperCase() !== String(payment.currency).toUpperCase())) {
+      await client.query('ROLLBACK');
+      console.warn(`[billing] amount mismatch for order ${orderId}; plan not applied`);
+      return { applied: false, reason: 'amount_mismatch', tenant_id: payment.tenant_id };
     }
     await client.query(
       `UPDATE billing_payments SET status = 'paid', payment_id = $2, raw = raw || $3::jsonb, updated_at = NOW() WHERE order_id = $1`,
@@ -125,6 +131,18 @@ async function markFailed(orderId, raw = {}) {
   );
 }
 
+/** Stop renewal. Access continues until current_period_end; nothing is refunded here. */
+async function cancelSubscription(tenantId) {
+  const r = await db.query(
+    `UPDATE tenants SET subscription_status = 'cancelled'
+     WHERE id = $1 AND subscription_status = 'active'
+     RETURNING current_period_end`,
+    [tenantId]
+  );
+  if (!r.rows[0]) throw new BillingError(409, 'There is no active paid plan to cancel');
+  return { cancelled: true, access_until: r.rows[0].current_period_end };
+}
+
 async function billingStatus(tenantId) {
   const r = await db.query(
     `SELECT plan, subscription_status, trial_ends_at, current_period_end FROM tenants WHERE id = $1`,
@@ -133,10 +151,10 @@ async function billingStatus(tenantId) {
   const t = r.rows[0] || {};
   const now = Date.now();
   const trialActive = t.subscription_status === 'trialing' && t.trial_ends_at && new Date(t.trial_ends_at).getTime() > now;
-  const paidActive = t.subscription_status === 'active' && t.current_period_end && new Date(t.current_period_end).getTime() > now;
+  const paidActive = ['active', 'cancelled'].includes(t.subscription_status) && t.current_period_end && new Date(t.current_period_end).getTime() > now;
   return {
     plan: t.plan || null,
-    status: paidActive ? 'active' : trialActive ? 'trialing' : t.subscription_status === 'active' ? 'expired' : t.subscription_status === 'trialing' ? 'trial_ended' : t.subscription_status || 'trialing',
+    status: paidActive ? t.subscription_status : trialActive ? 'trialing' : ['active', 'cancelled'].includes(t.subscription_status) ? 'expired' : t.subscription_status === 'trialing' ? 'trial_ended' : t.subscription_status || 'trialing',
     trial_ends_at: t.trial_ends_at || null,
     current_period_end: t.current_period_end || null,
     billing_configured: billingConfigured(),
@@ -155,5 +173,6 @@ module.exports = {
   webhookSignatureValid,
   markPaid,
   markFailed,
+  cancelSubscription,
   billingStatus,
 };

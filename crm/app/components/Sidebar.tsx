@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { useNotifications } from '../contexts/NotificationContext';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { createClient } from '@/lib/supabase/client';
@@ -31,12 +32,15 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/leads', label: 'Leads', badge: true, icon: <Icon><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></Icon> },
       { href: '/data', label: 'Add & import', icon: <Icon><path d="M12 5v14M5 12h14" /></Icon> },
       { href: '/projects', label: 'Projects', icon: <Icon><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></Icon> },
+      { href: '/campaigns', label: 'Campaigns', icon: <Icon><path d="M4 6h16M4 12h10M4 18h7" /></Icon> },
     ],
   },
   {
     label: 'Engagement',
     items: [
       { href: '/calls', label: 'AI calls', icon: <Icon><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></Icon> },
+      { href: '/agent', label: 'AI agent', icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> },
+      { href: '/knowledge', label: 'Knowledge', icon: <Icon><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></Icon> },
       { href: '/communications', label: 'Messages', icon: <Icon><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></Icon> },
       { href: '/appointments', label: 'Appointments', icon: <Icon><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon> },
     ],
@@ -56,6 +60,42 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+
+function AvailabilitySwitch({ collapsed }: { collapsed: boolean }) {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!on || !API) return undefined;
+    const beat = () => {
+      void getBackendAuthHeaders().then((headers) => fetch(`${API}/v1/presence/heartbeat`, { method: 'POST', headers }));
+    };
+    const timer = setInterval(beat, 20000);
+    return () => clearInterval(timer);
+  }, [on]);
+
+  const toggle = async () => {
+    if (!API) return;
+    setBusy(true);
+    const next = !on;
+    try {
+      const headers = await getBackendAuthHeaders();
+      const res = await fetch(`${API}/v1/presence`, { method: 'POST', headers, body: JSON.stringify({ available: next }) });
+      if (res.ok) setOn(next);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button type="button" onClick={() => void toggle()} disabled={busy} className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs ${on ? 'bg-[var(--teal-soft)] text-[var(--teal)]' : 'text-[var(--fg-muted)] hover:bg-[var(--bg-warm)]'}`} aria-pressed={on}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-[var(--teal)]' : 'bg-[var(--fg-muted)]'}`} />
+      {!collapsed && <span className="font-medium">{on ? 'Available for transfers' : 'Off for transfers'}</span>}
+    </button>
+  );
+}
 
 export function titleForPath(pathname: string): string | null {
   if (pathname.startsWith('/tenant')) return 'Workspace settings';
@@ -173,6 +213,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
       </nav>
 
       <div className={`shrink-0 space-y-1 border-t border-[var(--border)] ${collapsed ? 'p-2' : 'p-3'}`}>
+        <AvailabilitySwitch collapsed={collapsed} />
         <div className="group/item relative">
           <Link
             href="/tenant"

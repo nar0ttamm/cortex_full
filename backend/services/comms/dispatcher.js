@@ -8,6 +8,9 @@
 const config = require('../../config');
 const db = require('../../db');
 const { buildEmailPayload, postEmail } = require('./msg91Email');
+const { defaultMailbox, saveOAuthTokens } = require('./emailMailboxes');
+const { renderMailboxMessage } = require('./mailboxMessages');
+const { sendMailboxEmail } = require('./mailboxSend');
 const metaWhatsapp = require('./metaWhatsapp');
 const { channelDecision, normalizeAddress, readConsent } = require('../consent');
 
@@ -92,7 +95,41 @@ async function sendTransactionalEmail({
   if (!decision.allowed) return { skipped: true, reason: decision.reason, accepted: false, delivered: false };
 
   const templateId = emailTemplateId(templateKey);
-  if (!config.msg91AuthKey || !templateId || !config.msg91EmailDomain || !config.msg91EmailFrom) {
+  const mailbox = await defaultMailbox(tenantId);
+  if (mailbox?.oauth?.refresh_token) {
+    const message = renderMailboxMessage(templateKey, variables);
+    if (!message) return { skipped: true, reason: 'mailbox_template_missing', accepted: false, delivered: false };
+    try {
+      const result = await sendMailboxEmail({
+        mailbox,
+        to,
+        toName,
+        subject: message.subject,
+        html: message.html,
+        replyTo: replyTo || null,
+        fetchImpl,
+        google: { clientId: config.googleClientId, clientSecret: config.googleClientSecret },
+        microsoft: { clientId: config.microsoftClientId, clientSecret: config.microsoftClientSecret },
+        persistTokens: (tokens) => saveOAuthTokens(tenantId, mailbox.provider, tokens),
+      });
+      if (result.accepted) {
+        await recordUsage({
+          tenantId,
+          provider: mailbox.provider,
+          meter: 'email_accepted',
+          quantity: 1,
+          unit: 'message',
+          status: 'accepted',
+          idempotencyKey: result.providerRequestId || `${mailbox.provider}:${templateKey}:${Date.now()}`,
+          metadata: { templateKey, delivered: false },
+        });
+      }
+      return { ...result, provider: mailbox.provider, templateKey };
+    } catch (err) {
+      return { skipped: true, reason: err.reason || 'mailbox_send_failed', accepted: false, delivered: false, error: err.message };
+    }
+  }
+  if (!config.msg91AuthKey || !templateId || (!mailbox && (!config.msg91EmailDomain || !config.msg91EmailFrom))) {
     return { skipped: true, reason: 'msg91_email_not_configured', accepted: false, delivered: false };
   }
 
@@ -107,6 +144,7 @@ async function sendTransactionalEmail({
     domain: config.msg91EmailDomain,
     replyTo: replyTo || config.msg91EmailReplyTo,
     crqid,
+    integrationId: mailbox?.integrationId,
   });
   const result = await postEmail({ authKey: config.msg91AuthKey, payload, fetchImpl });
   if (result.accepted) {

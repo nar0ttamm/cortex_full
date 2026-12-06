@@ -11,6 +11,8 @@ const { isAllowedLeadStatus } = require('../services/leadStatuses');
 const { parseCsv, leadFromCsvRow } = require('../services/csvParse');
 const { buildTimeline } = require('../services/leadTimeline');
 const { buildConversionMetrics } = require('../services/conversionAnalytics');
+const { assertCanAddLeads, EntitlementError, sendEntitlementError } = require('../services/entitlements');
+const { auditFromReq } = require('../services/audit');
 
 const LEAD_SELECT = `
   SELECT l.*,
@@ -45,6 +47,13 @@ router.post('/lead/ingest', asyncHandler(async (req, res) => {
   );
   if (existing.rows.length > 0) {
     return res.json({ status: 'duplicate', lead: existing.rows[0] });
+  }
+
+  try {
+    await assertCanAddLeads(tenant_id, 1);
+  } catch (err) {
+    if (err instanceof EntitlementError) return sendEntitlementError(res, err);
+    throw err;
   }
 
   const resolved = await resolveProject({
@@ -202,13 +211,25 @@ router.post('/leads/import', asyncHandler(async (req, res) => {
       parse_errors: parsed.errors,
     });
   }
+  try {
+    await assertCanAddLeads(req.tenantId, fresh.length);
+  } catch (err) {
+    if (err instanceof EntitlementError) return sendEntitlementError(res, err);
+    throw err;
+  }
+  // Importing never implies consent to call. Only an explicit attestation by a
+  // workspace admin/manager marks imported contacts as having agreed to calls.
+  const attestsCallConsent = req.body?.call_consent_attested === true && ['admin', 'manager'].includes(req.role);
+  const importConsent = attestsCallConsent
+    ? { call: 'granted', call_source: 'import_attestation', call_recorded_at: new Date().toISOString() }
+    : {};
   let imported = 0;
   const insertErrors = [];
   for (const row of fresh) {
     try {
       await db.query(
-        `INSERT INTO leads (tenant_id, project_id, name, phone, email, inquiry, source, status, metadata, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'new', $8::jsonb, NOW(), NOW())`,
+        `INSERT INTO leads (tenant_id, project_id, name, phone, email, inquiry, source, status, metadata, channel_consent, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'new', $8::jsonb, $9::jsonb, NOW(), NOW())`,
         [
           req.tenantId,
           row.project_id || null,
@@ -218,6 +239,7 @@ router.post('/leads/import', asyncHandler(async (req, res) => {
           row.inquiry || null,
           row.source,
           JSON.stringify({ imported_from: 'csv', call_initiated: false }),
+          JSON.stringify(importConsent),
         ]
       );
       imported += 1;
@@ -226,6 +248,7 @@ router.post('/leads/import', asyncHandler(async (req, res) => {
       console.warn('[import] row skipped:', err.message);
     }
   }
+  void auditFromReq(req, 'leads_imported', 'lead', null, { imported, call_consent_attested: attestsCallConsent });
   return res.json({
     preview: false,
     imported,
