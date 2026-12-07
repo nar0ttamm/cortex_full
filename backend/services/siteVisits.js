@@ -78,6 +78,28 @@ function slotDecision({ when, settings, now = new Date(), booked = 0, duplicate 
 }
 
 /**
+ * Up to `count` later openings, ignoring capacity. The caller checks capacity.
+ * Search stays inside seven days of the requested time.
+ */
+function nextSlotStarts(when, settings, count = 2, now = new Date()) {
+  const cfg = normalizeSiteVisits(settings);
+  const start = when instanceof Date ? when : new Date(when);
+  if (Number.isNaN(start.getTime())) return [];
+  const step = cfg.slot_minutes * 60 * 1000;
+  const found = [];
+  let cursor = new Date(start.getTime() + step);
+  const limit = start.getTime() + 7 * 24 * 60 * 60 * 1000;
+  let guard = 0;
+  while (found.length < count && cursor.getTime() < limit && guard < 400) {
+    guard += 1;
+    const decision = slotDecision({ when: cursor, settings: cfg, now, booked: 0 });
+    if (decision.ok) found.push(cursor.toISOString());
+    cursor = new Date(cursor.getTime() + step);
+  }
+  return found;
+}
+
+/**
  * A bare "haan" is consent only when the agent has just asked one exact
  * confirmation question that names the day and time.
  */
@@ -91,6 +113,7 @@ module.exports = {
   DEFAULT_SITE_VISITS,
   normalizeSiteVisits,
   slotDecision,
+  nextSlotStarts,
   isDirectVisitYes,
   localParts,
 };

@@ -6,6 +6,8 @@ Append-only. Locked product decisions stay in `DECISIONS.md`.
 
 - **DL-16.** Copied eligible rows from the old database into Mumbai with a read-only select. Failed calls and rows that pointed at them were left out. Storage had no objects. Production Vercel variables were not changed.
 
+- **DL-18.** Owner asked to keep signup mail on Supabase’s default sender and to leave account MFA out of this build. Voice `check_slot` and `book_site_visit` call the existing slot rules. `book_appointment` uses that same booking path. A duplicate lead-and-slot returns the existing appointment instead of a second row.
+
 - **DL-17.** Production cutover on 2026-12-08. `DATABASE_URL` (transaction pooler, port 6543), `SUPABASE_URL`, the CRM public URL and anon key, and the service role on `cortex-backend-api` and `crm` now point at Mumbai (`adtatglfqutaqrbkxwcm`). Redeployed the existing production commit `72cf12c` for both projects (region `bom1`). Did not deploy `master-build` and did not set `CALL_QUEUE_ENABLED`. Landing has no environment variables. Auth site URL is `https://crm.cortexflow.in`. Redirect allow list: `https://crm.cortexflow.in/**`, `http://localhost:3000/**`, `https://*.vercel.app/**`. Confirm email is on and the email provider is enabled. Custom SMTP and account MFA were not changed. The service-role file and the database password file were deleted from the machine after the check. Auth admin listed 9 users, 7 confirmed.
 
 ## 2026-12-08 continuation

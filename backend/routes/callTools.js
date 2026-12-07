@@ -16,6 +16,8 @@ const { updateLeadMemory } = require('../services/leadIntentExtractor');
 const { callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
 const { retrieveKnowledge } = require('../services/kbIngest');
 const { FRESH_MS } = require('./presence');
+const appointments = require('../services/appointmentService');
+const { nextSlotStarts } = require('../services/siteVisits');
 
 const router = Router();
 
@@ -247,6 +249,89 @@ router.post('/calls/tools/opt-out', requireVoiceSecret, asyncHandler(async (req,
     [lead_id, tenant_id]
   );
   return res.json({ suppressed: true });
+}));
+
+async function slotAlternatives(tenantId, when, settings, now = new Date()) {
+  const candidates = nextSlotStarts(when, settings, 8, now);
+  const alternatives = [];
+  for (const iso of candidates) {
+    if (alternatives.length >= 2) break;
+    try {
+      const alt = await appointments.checkSiteVisit(tenantId, iso);
+      if (alt.ok) alternatives.push({ scheduled_at: iso, remaining: alt.remaining });
+    } catch {
+      /* skip a candidate the parser rejects */
+    }
+  }
+  return alternatives;
+}
+
+// POST /v1/calls/tools/check-slot
+router.post('/calls/tools/check-slot', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, scheduled_at } = req.body || {};
+  if (!tenant_id || !scheduled_at) {
+    return res.status(400).json({ ok: false, reason: 'invalid' });
+  }
+  try {
+    const decision = await appointments.checkSiteVisit(tenant_id, scheduled_at);
+    const alternatives = await slotAlternatives(tenant_id, decision.scheduled_at, decision.settings);
+    return res.json({
+      ok: Boolean(decision.ok),
+      reason: decision.reason,
+      remaining: decision.remaining ?? null,
+      scheduled_at: decision.scheduled_at,
+      alternatives,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ ok: false, reason: 'invalid', error: err.message });
+  }
+}));
+
+// POST /v1/calls/tools/book-site-visit
+router.post('/calls/tools/book-site-visit', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, lead_id, scheduled_at, call_id, notes } = req.body || {};
+  if (!tenant_id || !lead_id || !scheduled_at) {
+    return res.status(400).json({ ok: false, reason: 'invalid' });
+  }
+  try {
+    const result = await appointments.bookSiteVisit(tenant_id, {
+      lead_id,
+      scheduled_at,
+      call_id: call_id || null,
+      notes: notes || null,
+    });
+    if (!result.ok) {
+      let alternatives = [];
+      try {
+        const decision = await appointments.checkSiteVisit(tenant_id, scheduled_at);
+        alternatives = await slotAlternatives(tenant_id, scheduled_at, decision.settings);
+      } catch {
+        alternatives = [];
+      }
+      return res.json({ ...result, alternatives });
+    }
+    return res.json(result);
+  } catch (err) {
+    const status = err.status || 500;
+    return res.status(status).json({ ok: false, reason: 'invalid', error: err.message });
+  }
+}));
+
+// POST /v1/calls/tools/schedule-callback
+router.post('/calls/tools/schedule-callback', requireVoiceSecret, asyncHandler(async (req, res) => {
+  const { tenant_id, lead_id, scheduled_at, reason } = req.body || {};
+  if (!tenant_id || !lead_id || !scheduled_at) {
+    return res.status(400).json({ ok: false, reason: 'invalid' });
+  }
+  await updateLeadMemory({
+    leadId: lead_id,
+    tenantId: tenant_id,
+    callback_time: scheduled_at,
+    last_summary: reason ? String(reason).slice(0, 500) : null,
+    last_outcome: 'callback',
+  });
+  return res.json({ ok: true, scheduled_at });
 }));
 
 // POST /v1/calls/tools/log-analytics

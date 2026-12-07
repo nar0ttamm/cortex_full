@@ -173,8 +173,8 @@ TOOLS = [
         "function": {
             "name": "book_appointment",
             "description": (
-                "Book a formal meeting. ONLY call when lead explicitly agrees to specific date AND time. "
-                "Do NOT call for callbacks."
+                "Book a site visit. ONLY call when the lead has said yes to one exact day and time. "
+                "Prefer book_site_visit. Do NOT call for callbacks."
             ),
             "parameters": {
                 "type": "object",
@@ -183,6 +183,57 @@ TOOLS = [
                     "notes":           {"type": "string"},
                 },
                 "required": ["appointment_iso"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_slot",
+            "description": (
+                "Check whether a site-visit time is open before you propose it. "
+                "Use the returned alternatives only. Do not invent times."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "date_or_datetime": {"type": "string", "description": "ISO 8601 datetime in +05:30"},
+                },
+                "required": ["date_or_datetime"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "book_site_visit",
+            "description": (
+                "Book a site visit only after the caller says yes to one exact day and time you just asked. "
+                "A bare haan while you are still explaining is not consent. Do not say booked unless this returns booked."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "datetime_iso": {"type": "string", "description": "ISO 8601 datetime in +05:30"},
+                    "config": {"type": "string", "description": "Configuration they confirmed, such as 2BHK"},
+                    "notes": {"type": "string"},
+                },
+                "required": ["datetime_iso"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "schedule_callback",
+            "description": "The caller asked to talk later. Save that time. This does not book a site visit.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "datetime_iso": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["datetime_iso"],
             },
         },
     },
@@ -231,7 +282,10 @@ TOOLS = [
                 "properties": {
                     "outcome": {
                         "type": "string",
-                        "enum": ["appointment_booked", "callback", "interested", "not_interested", "unknown"],
+                        "enum": [
+                            "appointment_booked", "callback", "interested", "not_interested", "unknown",
+                            "screened_no_answer", "voicemail", "unreachable", "lost_connection",
+                        ],
                     },
                     "interest_level":     {"type": "string"},
                     "budget_mentioned":   {"type": "string"},
@@ -679,12 +733,72 @@ async def bot(runner_args: RunnerArguments) -> None:
         }))
         await result_cb("Notes saved.")
 
+    async def handle_check_slot(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        when = args.get("date_or_datetime") or args.get("datetime_iso") or ""
+        result = await _call_backend("check-slot", {"tenant_id": tenant_id, "scheduled_at": when})
+        if result.get("error") or result.get("status"):
+            await result_cb(
+                "The calendar did not answer in time. Tell the caller the team will confirm the time. "
+                "Do not say the visit is booked."
+            )
+            return
+        alts = result.get("alternatives") or []
+        alt_text = ", ".join(a.get("scheduled_at", "") for a in alts) or "none"
+        if result.get("ok"):
+            await result_cb(
+                f"Open. Remaining capacity {result.get('remaining')}. "
+                f"Other open times, only if they ask: {alt_text}."
+            )
+            return
+        await result_cb(
+            f"Not open ({result.get('reason')}). Offer only these alternatives: {alt_text}. "
+            "Do not invent a time and do not say it is booked."
+        )
+
+    async def handle_book_site_visit(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        when = args.get("datetime_iso") or args.get("appointment_iso") or ""
+        notes = " ".join(part for part in (args.get("config"), args.get("notes")) if part).strip()
+        result = await _call_backend("book-site-visit", {
+            "tenant_id": tenant_id,
+            "lead_id": lead_id,
+            "call_id": call_id,
+            "scheduled_at": when,
+            "notes": notes or None,
+        })
+        if result.get("ok") and result.get("appointment_id"):
+            state["appointment_iso"] = when
+            state["appointment_notes"] = notes
+            state["outcome"] = "appointment_booked"
+            logger.info(f"[bot] site visit booked id={result.get('appointment_id')}")
+            await result_cb("Booked. Confirm that same day and time to the caller. Do not add a different time.")
+            return
+        alts = ", ".join(a.get("scheduled_at", "") for a in (result.get("alternatives") or [])) or "none"
+        await result_cb(
+            f"Not booked ({result.get('reason') or 'unavailable'}). "
+            f"Tell the caller the team will confirm. Alternatives: {alts}. Do not say booked."
+        )
+
     async def handle_book_appointment(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
-        state["appointment_iso"]   = args.get("appointment_iso")
-        state["appointment_notes"] = args.get("notes", "")
-        state["outcome"]           = "appointment_booked"
-        logger.info(f"[bot] appointment booked iso={state['appointment_iso']}")
-        await result_cb("Appointment CRM mein save ho gaya.")
+        await handle_book_site_visit(fn_name, tool_call_id, {
+            "datetime_iso": args.get("appointment_iso"),
+            "notes": args.get("notes", ""),
+        }, llm_svc, ctx, result_cb)
+
+    async def handle_schedule_callback(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
+        when = args.get("datetime_iso") or ""
+        result = await _call_backend("schedule-callback", {
+            "tenant_id": tenant_id,
+            "lead_id": lead_id,
+            "scheduled_at": when,
+            "reason": args.get("reason") or None,
+        })
+        if result.get("ok"):
+            state["callback_time"] = when
+            if state["outcome"] == "unknown":
+                state["outcome"] = "callback"
+            await result_cb("Callback time saved. Confirm that time. This is not a site visit.")
+            return
+        await result_cb("Could not save the callback. Say the team will call back and do not invent a confirmation.")
 
     async def handle_end_call(fn_name, tool_call_id, args, llm_svc, ctx, result_cb):
         if state["outcome"] == "unknown":
@@ -780,6 +894,9 @@ async def bot(runner_args: RunnerArguments) -> None:
     llm.register_function("search_project_products", handle_search_products)
     llm.register_function("update_lead_memory",      handle_update_lead_memory)
     llm.register_function("book_appointment",        handle_book_appointment)
+    llm.register_function("check_slot",              handle_check_slot)
+    llm.register_function("book_site_visit",         handle_book_site_visit)
+    llm.register_function("schedule_callback",       handle_schedule_callback)
     llm.register_function("end_call",               handle_end_call)
 
     # ── Idle / silence handling ─────────────────────────────────────────────────

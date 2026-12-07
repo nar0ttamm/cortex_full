@@ -257,13 +257,17 @@ async function bookSiteVisit(tenantId, input, { userId = null } = {}) {
        LIMIT 1`,
       [tenantId, input.lead_id, start.toISOString()]
     );
+    if (dup.rows[0]) {
+      await client.query('ROLLBACK');
+      return {
+        ok: true,
+        appointment_id: dup.rows[0].id,
+        duplicate: true,
+        scheduled_at: start.toISOString(),
+      };
+    }
     const booked = await countSlot(client, tenantId, start.toISOString());
-    const decision = slotDecision({
-      when: start,
-      settings,
-      booked,
-      duplicate: Boolean(dup.rows[0]),
-    });
+    const decision = slotDecision({ when: start, settings, booked });
     if (!decision.ok) {
       await client.query('ROLLBACK');
       return { ok: false, reason: decision.reason, scheduled_at: start.toISOString() };

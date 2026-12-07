@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { slotDecision, isDirectVisitYes, normalizeSiteVisits, DEFAULT_SITE_VISITS } = require('../services/siteVisits');
+const { slotDecision, nextSlotStarts, isDirectVisitYes, normalizeSiteVisits, DEFAULT_SITE_VISITS } = require('../services/siteVisits');
 
 const mondayClosed = { ...DEFAULT_SITE_VISITS, days: [0, 2, 3, 4, 5, 6] };
 
@@ -39,6 +39,16 @@ test('a past slot is refused', () => {
   const when = new Date('2026-12-01T11:00:00+05:30');
   const now = new Date('2026-12-07T10:30:00+05:30');
   assert.equal(slotDecision({ when, settings: mondayClosed, now }).reason, 'past');
+});
+
+test('a full Saturday 11:00 offers the next two open hours', () => {
+  const when = new Date('2026-12-12T11:00:00+05:30');
+  const now = new Date('2026-12-07T10:30:00+05:30');
+  const alts = nextSlotStarts(when, mondayClosed, 2, now);
+  assert.deepEqual(alts, [
+    '2026-12-12T06:30:00.000Z',
+    '2026-12-12T07:30:00.000Z',
+  ]);
 });
 
 test('haan is consent only as a direct answer to the exact question', () => {
