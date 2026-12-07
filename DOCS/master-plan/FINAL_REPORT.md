@@ -1,6 +1,6 @@
 # Final report
 
-Branch `master-build`. Started from `651b9a7` on `main`. The old Supabase project was read and not written. `CALL_QUEUE_ENABLED` was not set. No phone call, WhatsApp, or email was sent.
+Branch `master-build`, commit `fd16347`. Started from `651b9a7` on `main` (plus local commit `72cf12c`, which set the API region to `bom1`). The old Supabase project was read and not written. `CALL_QUEUE_ENABLED` was not set. No phone call, WhatsApp, or email was sent.
 
 ## Done
 
