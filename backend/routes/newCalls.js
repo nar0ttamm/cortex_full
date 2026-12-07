@@ -343,6 +343,20 @@ router.post('/calls/result', requireVoiceSecret, asyncHandler(async (req, res) =
         console.warn('[calls/result] usage tracking failed:', usageErr.message);
       }
 
+      try {
+        const { queueOutbound } = require('../services/messageQueue');
+        await queueOutbound({
+          tenantId: tenant_id,
+          leadId: lead_id,
+          trigger: outcome || 'unknown',
+          callId: call_id,
+          dedupeKey: call_id ? `call:${call_id}:${outcome || 'unknown'}` : null,
+          note: `Call outcome ${outcome || 'unknown'} needs a WhatsApp message. Connect WhatsApp to send it.`,
+        });
+      } catch (queueErr) {
+        console.warn('[calls/result] message queue failed:', queueErr.message);
+      }
+
       // Phase 2: Retry logic — queue a second attempt for retryable outcomes
       if (RETRY_OUTCOMES.has(outcome)) {
         try {

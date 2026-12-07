@@ -168,7 +168,7 @@ async function updateAppointment(tenantId, id, input, { allowConflict = false } 
   const duration = input.duration_minutes != null ? clampDuration(input.duration_minutes) : current.duration_minutes;
   const moved = start.getTime() !== new Date(current.scheduled_at).getTime() || duration !== current.duration_minutes;
   let status = current.status;
-  if (input.status === 'completed') status = 'completed';
+  if (input.status === 'completed' || input.status === 'confirmed' || input.status === 'no_show') status = input.status;
   else if (moved) status = 'rescheduled';
 
   if (moved && status !== 'completed') {
@@ -190,7 +190,9 @@ async function updateAppointment(tenantId, id, input, { allowConflict = false } 
   );
   await mirrorToLead(tenantId, current.lead_id);
   const appt = await loadAppointment(tenantId, id);
-  const sync = status === 'completed' ? { synced: false, reason: 'completed' } : await syncToGoogle(tenantId, appt);
+  const sync = status === 'completed' || status === 'no_show'
+    ? { synced: false, reason: status }
+    : await syncToGoogle(tenantId, appt);
   return { appointment: await loadAppointment(tenantId, id), calendar: sync };
 }
 

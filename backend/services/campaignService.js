@@ -294,6 +294,10 @@ async function launchCampaign(tenantId, userId, id, { schedule = false } = {}) {
     const campaign = locked.rows[0];
     if (!campaign) throw new CampaignError(404, 'Campaign not found');
     if (!['draft', 'scheduled', 'paused'].includes(campaign.status)) throw new CampaignError(409, 'This campaign cannot be launched');
+    const ctx = campaign.context || {};
+    if (ctx.kind === 'evergreen' && ctx.enabled !== true) {
+      throw new CampaignError(409, 'New enquiries calling is off. Turn it on for this project before launching.', 'evergreen_off');
+    }
     if (!campaign.project_id && !(campaign.context && campaign.context.offer_only)) {
       // A project is required so the agent has something real to talk about.
     }
@@ -684,6 +688,24 @@ async function applyCallOutcome({ tenantId, callId, leadId, outcome, systemFailu
   return { status };
 }
 
+async function ensureNewEnquiries(tenantId, userId, projectId) {
+  const owned = await db.query('SELECT id, name FROM projects WHERE id = $1 AND tenant_id = $2', [projectId, tenantId]);
+  if (!owned.rows[0]) throw new CampaignError(400, 'That project is not in this workspace');
+  const existing = await db.query(
+    `SELECT * FROM campaigns
+     WHERE tenant_id = $1 AND project_id = $2 AND context->>'kind' = 'evergreen'
+     ORDER BY created_at DESC LIMIT 1`,
+    [tenantId, projectId]
+  );
+  if (existing.rows[0]) return existing.rows[0];
+  return createCampaign(tenantId, userId, {
+    name: `New enquiries · ${owned.rows[0].name || 'project'}`.slice(0, 120),
+    objective: 'qualify',
+    project_id: projectId,
+    context: { kind: 'evergreen', enabled: false },
+  });
+}
+
 async function markCampaignLeadCalling(campaignLeadId, callId) {
   if (!campaignLeadId) return;
   await db.query(
@@ -703,6 +725,7 @@ module.exports = {
   campaignStats,
   listCampaignLeads,
   launchCampaign,
+  ensureNewEnquiries,
   refreshAudience,
   setStatus,
   suspendCampaign,

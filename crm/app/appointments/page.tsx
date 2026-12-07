@@ -72,11 +72,20 @@ export default function AppointmentsPage() {
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showUp, setShowUp] = useState<{ completed: number; no_show: number; rate: number | null } | null>(null);
+  const [needsOutcome, setNeedsOutcome] = useState(0);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [list, cal] = await Promise.all([api('/v1/appointments'), api('/v1/google-calendar/status').catch(() => null)]);
+      const [list, cal, rate, pending] = await Promise.all([
+        api('/v1/appointments'),
+        api('/v1/google-calendar/status').catch(() => null),
+        api('/v1/appointments/show-up').catch(() => null),
+        api('/v1/appointments/needs-outcome').catch(() => null),
+      ]);
+      setShowUp(rate);
+      setNeedsOutcome(Array.isArray(pending?.visits) ? pending.visits.length : 0);
       setItems([...(list.appointments || []), ...(list.legacy || [])]);
       setCalendarConnected(cal ? Boolean(cal.connected) : null);
       setCalendarNeedsReconnect(Boolean(cal?.needs_reconnect));
@@ -163,13 +172,16 @@ export default function AppointmentsPage() {
     }
   };
 
-  const act = async (a: Appointment, action: 'cancel' | 'complete' | 'sync') => {
+  const act = async (a: Appointment, action: 'cancel' | 'complete' | 'sync' | 'no_show' | 'confirmed') => {
     if (!a.id) return;
     if (action === 'cancel' && !window.confirm(`Cancel the appointment with ${a.lead_name}? It will also be removed from Google Calendar.`)) return;
+    if (action === 'no_show' && !window.confirm(`Mark ${a.lead_name} as a no-show?`)) return;
     setError(null);
     try {
       if (action === 'cancel') await api(`/v1/appointments/${a.id}/cancel`, { method: 'POST' });
       if (action === 'complete') await api(`/v1/appointments/${a.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
+      if (action === 'no_show') await api(`/v1/appointments/${a.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'no_show' }) });
+      if (action === 'confirmed') await api(`/v1/appointments/${a.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) });
       if (action === 'sync') {
         const r = await api(`/v1/appointments/${a.id}/sync`, { method: 'POST' });
         setNotice(r.calendar?.synced ? 'Added to Google Calendar.' : `Google Calendar did not accept it${r.calendar?.error ? `: ${r.calendar.error}` : '.'}`);
@@ -223,6 +235,12 @@ export default function AppointmentsPage() {
         )}
         {calendarNeedsReconnect && (
           <Notice tone="warn">Google Calendar access expired. New appointments are saved here but not on Google. <Link href="/integrations#calendar" className="font-semibold underline">Reconnect</Link></Notice>
+        )}
+        {showUp && (
+          <Notice>
+            Show-up rate {showUp.rate == null ? 'needs a completed visit or a no-show' : `${showUp.rate}%`}
+            {needsOutcome > 0 ? ` · ${needsOutcome} visit${needsOutcome === 1 ? '' : 's'} need an outcome` : ''}
+          </Notice>
         )}
         {notice && <Notice tone="success">{notice}</Notice>}
         {error && <ErrorState message={error} onRetry={() => void load()} />}
@@ -311,7 +329,9 @@ export default function AppointmentsPage() {
                         <p className="truncate text-xs text-[var(--fg-muted)]">{[a.lead_phone, a.location, a.notes].filter(Boolean).join(' · ')}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {a.status === 'rescheduled' && <Badge tone="gold">Rescheduled</Badge>}
+                          {a.status === 'confirmed' && <Badge tone="teal">Visit confirmed</Badge>}
                           {a.status === 'completed' && <Badge tone="teal">Completed</Badge>}
+                          {a.status === 'no_show' && <Badge tone="danger">No-show</Badge>}
                           {a.status === 'cancelled' && <Badge tone="muted">Cancelled</Badge>}
                           {a.source === 'voice' && <Badge tone="accent">Booked by AI</Badge>}
                           {a.on_google_calendar && <Badge tone="teal">On Google Calendar</Badge>}
@@ -322,7 +342,9 @@ export default function AppointmentsPage() {
                       {!a.legacy && a.status !== 'cancelled' && a.status !== 'completed' && (
                         <div className="flex flex-wrap gap-1.5">
                           <button type="button" onClick={() => openEdit(a)} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Reschedule</button>
+                          {a.status !== 'confirmed' && <button type="button" onClick={() => void act(a, 'confirmed')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Visit confirmed</button>}
                           {new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'complete')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Mark done</button>}
+                          {new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'no_show')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">No-show</button>}
                           {a.calendar_sync_error && calendarConnected && <button type="button" onClick={() => void act(a, 'sync')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Retry Google</button>}
                           <button type="button" onClick={() => void act(a, 'cancel')} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Cancel</button>
                         </div>

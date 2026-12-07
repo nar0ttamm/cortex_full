@@ -90,6 +90,38 @@ router.get('/appointments/availability', asyncHandler(async (req, res) => {
   return res.json({ conflicts, google, available: conflicts.length === 0 && google.busy.length === 0 });
 }));
 
+router.get('/appointments/show-up', asyncHandler(async (req, res) => {
+  if (!requireTenant(req, res)) return;
+  const { showUpRate } = require('../services/showUp');
+  const r = await db.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+       COUNT(*) FILTER (WHERE status = 'no_show')::int AS no_show
+     FROM appointments WHERE tenant_id = $1`,
+    [req.tenantId]
+  );
+  const completed = r.rows[0]?.completed || 0;
+  const noShow = r.rows[0]?.no_show || 0;
+  return res.json({ completed, no_show: noShow, rate: showUpRate(completed, noShow) });
+}));
+
+router.get('/appointments/needs-outcome', asyncHandler(async (req, res) => {
+  if (!requireTenant(req, res)) return;
+  const r = await db.query(
+    `SELECT a.id, a.lead_id, a.scheduled_at, a.status, l.name AS lead_name
+     FROM appointments a
+     JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
+     WHERE a.tenant_id = $1
+       AND a.status IN ('scheduled', 'confirmed', 'rescheduled')
+       AND a.scheduled_at < NOW() - INTERVAL '30 minutes'
+       AND a.scheduled_at > NOW() - INTERVAL '7 days'
+     ORDER BY a.scheduled_at DESC
+     LIMIT 50`,
+    [req.tenantId]
+  );
+  return res.json({ visits: r.rows });
+}));
+
 router.post('/appointments/check-slot', asyncHandler(async (req, res) => {
   if (!requireTenant(req, res)) return;
   try {
@@ -130,7 +162,19 @@ router.patch(`/appointments/:id${UUID}`, asyncHandler(async (req, res) => {
   const current = await svc.loadAppointment(req.tenantId, req.params.id);
   if (!current || !(await canTouchLead(req, current.lead_id))) return res.status(404).json({ error: 'Appointment not found' });
   try {
-    return res.json(await svc.updateAppointment(req.tenantId, req.params.id, req.body || {}, { allowConflict: req.body?.allow_conflict === true }));
+    const result = await svc.updateAppointment(req.tenantId, req.params.id, req.body || {}, { allowConflict: req.body?.allow_conflict === true });
+    if (req.body?.status === 'no_show' && result.appointment) {
+      const { queueOutbound } = require('../services/messageQueue');
+      await queueOutbound({
+        tenantId: req.tenantId,
+        leadId: result.appointment.lead_id,
+        trigger: 'no_show',
+        callId: result.appointment.call_id || null,
+        dedupeKey: `visit:${req.params.id}:no_show`,
+        note: 'The visit was a no-show. Send the reschedule offer, or connect WhatsApp.',
+      }).catch(() => {});
+    }
+    return res.json(result);
   } catch (err) {
     return sendError(res, err);
   }

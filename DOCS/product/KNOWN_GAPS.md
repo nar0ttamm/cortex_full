@@ -6,7 +6,8 @@ Out of scope by decision: DND checks, consent-field changes, new opt-out machine
 
 Still open in this branch:
 
-- Mumbai database create, copy, and cutover (M2, M3, M14).
+- Production is the Mumbai database. `master-build` is not the code production is running.
+- Outcome WhatsApp rows are queued and never sent from this branch. Delivery waits on an approved template and a connected account.
 - `pg_cron` jobs are comments in the migration, not installed.
 - Full role hierarchy UI, command palette, PWA, `/admin` replacement, landing legal pages, and the live eval bench (no `OPENAI_API_KEY` in this environment).
 - Site-visit capacity booking and WhatsApp outcome automation beyond the template file and the pre-call sentence.

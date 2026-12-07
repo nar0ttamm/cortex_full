@@ -80,7 +80,15 @@ async function runReminderJob() {
     }
   }
 
-  return { sent_1day: sent1day, sent_3hr: sent3hr, errors, total_checked: leads.length };
+  let visitQueue = { checked: 0, queued: 0 };
+  try {
+    visitQueue = await require('../services/messageQueue').queueVisitReminders(now);
+  } catch (err) {
+    errors++;
+    console.error('[reminderJob] visit queue failed:', err.message);
+  }
+
+  return { sent_1day: sent1day, sent_3hr: sent3hr, errors, total_checked: leads.length, visit_queue: visitQueue };
 }
 
 module.exports = { runReminderJob };

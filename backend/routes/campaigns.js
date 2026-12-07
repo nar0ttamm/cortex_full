@@ -21,6 +21,13 @@ router.get('/campaigns', asyncHandler(async (req, res) => {
   res.json({ campaigns: await campaigns.listCampaigns(req.tenantId) });
 }));
 
+router.post('/campaigns/new-enquiries', requireRole(), asyncHandler(async (req, res) => {
+  try {
+    const campaign = await campaigns.ensureNewEnquiries(req.tenantId, req.userId, req.body?.project_id);
+    res.status(201).json({ campaign, calling: false });
+  } catch (err) { fail(res, err); }
+}));
+
 router.post('/campaigns', requireRole(), asyncHandler(async (req, res) => {
   try {
     const campaign = await campaigns.createCampaign(req.tenantId, req.userId, req.body || {});

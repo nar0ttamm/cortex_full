@@ -9,6 +9,7 @@ const { Router } = require('express');
 const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
 const { parseBusinessDetails, provisionWorkspace } = require('../services/onboarding');
+const { normalizeSiteVisits } = require('../services/siteVisits');
 
 const router = Router();
 
@@ -75,6 +76,45 @@ router.post('/workspace/onboard', asyncHandler(async (req, res) => {
     console.error('[workspace] provisioning failed:', err.message);
     return res.status(500).json({ error: 'We could not create your workspace. Retry in a moment.' });
   }
+}));
+
+router.get('/workspace/site-visits', asyncHandler(async (req, res) => {
+  if (!req.tenantId) return res.status(401).json({ error: 'Authentication required' });
+  const r = await db.query(`SELECT settings->'site_visits' AS site_visits FROM tenants WHERE id = $1`, [req.tenantId]);
+  return res.json({ site_visits: normalizeSiteVisits(r.rows[0]?.site_visits) });
+}));
+
+router.put('/workspace/site-visits', asyncHandler(async (req, res) => {
+  if (!req.tenantId) return res.status(401).json({ error: 'Authentication required' });
+  if (req.role !== 'admin' && req.role !== 'manager') {
+    return res.status(403).json({ error: 'Only an admin or manager can change site-visit hours' });
+  }
+  const siteVisits = normalizeSiteVisits(req.body?.site_visits || req.body || {});
+  await db.query(
+    `UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{site_visits}', $2::jsonb, true) WHERE id = $1`,
+    [req.tenantId, JSON.stringify(siteVisits)]
+  );
+  return res.json({ site_visits: siteVisits });
+}));
+
+router.post('/support/reports', asyncHandler(async (req, res) => {
+  if (!req.tenantId) return res.status(401).json({ error: 'Authentication required' });
+  const description = String(req.body?.description || '').trim();
+  if (description.length < 8) return res.status(400).json({ error: 'Describe the problem in a sentence' });
+  const r = await db.query(
+    `INSERT INTO support_reports (tenant_id, user_id, category, description, page_url, browser, app_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, created_at`,
+    [
+      req.tenantId,
+      req.userId || null,
+      String(req.body?.category || 'other').slice(0, 40),
+      description.slice(0, 2000),
+      String(req.body?.page_url || '').slice(0, 500),
+      String(req.body?.browser || '').slice(0, 300),
+      String(req.body?.app_version || '').slice(0, 40),
+    ]
+  );
+  return res.status(201).json({ report: r.rows[0] });
 }));
 
 module.exports = router;

@@ -17,6 +17,36 @@
       "category": "utility",
       "body_en": "Your visit to {{1}} is booked for {{2}}.",
       "body_hi": "{{1}} ki site visit {{2}} ko book ho gayi hai."
+    },
+    {
+      "name": "project_details",
+      "category": "utility",
+      "body_en": "Here are the details for {{1}} from {{2}}. Reply if you want a visit time.",
+      "body_hi": "{{2}} ki taraf se {{1}} ki details. Visit ka time chahiye toh reply karein."
+    },
+    {
+      "name": "thanks_slots",
+      "category": "utility",
+      "body_en": "Thank you for speaking with {{1}}. Reply with a time that works for a visit.",
+      "body_hi": "{{1}} se baat karne ke liye shukriya. Visit ka time reply mein bhej dijiye."
+    },
+    {
+      "name": "callback_confirmed",
+      "category": "utility",
+      "body_en": "{{1}} will call you back around {{2}}.",
+      "body_hi": "{{1}} aapko {{2}} ke aas-paas call karegi."
+    },
+    {
+      "name": "visit_reminder",
+      "category": "utility",
+      "body_en": "Reminder: your visit to {{1}} is at {{2}}.",
+      "body_hi": "Yaad dilana: {{1}} ki visit {{2}} ko hai."
+    },
+    {
+      "name": "reschedule_offer",
+      "category": "utility",
+      "body_en": "We missed you at {{1}}. Reply with another time for the visit.",
+      "body_hi": "{{1}} par aap nahi aa paaye. Naya visit time reply mein bhej dijiye."
     }
   ]
 }
