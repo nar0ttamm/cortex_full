@@ -10,7 +10,23 @@ You do these. Do not paste secrets into chat. After each one, tell the agent the
 
 **Tell the agent.** “M1 done. Supabase MCP project ref is `<ref>`. Vercel team is `<team slug>`.”
 
+## M15. Reload the Supabase MCP onto Mumbai
+
+**Why.** The connected MCP still returns the old project URL. The local config now asks for `adtatglfqutaqrbkxwcm`, but this session did not pick that up. No writes were made to the old project.
+
+**Clicks.** Cursor → Settings → MCP → Supabase → disconnect and connect again. If it asks for a project, choose Mumbai CRM Prod, ref `adtatglfqutaqrbkxwcm`.
+
+**Tell the agent.** “M15 done.”
+
+## M16. Sign in to the dashboards in the browser this agent can use
+
+**Why.** The agent’s browser opened `https://supabase.com/dashboard/project/adtatglfqutaqrbkxwcm` and got the sign-in page. It cannot pass GitHub or password login for you.
+
+**Clicks.** In that browser, Continue with GitHub (or your usual method). Stop at any OTP or device prompt and finish it yourself. After that, say “M16 done” and the agent can set Auth URLs.
+
 ## M2. Create the Mumbai Supabase project
+
+**Status.** You created Mumbai CRM Prod, ref `adtatglfqutaqrbkxwcm`. The MCP reload (M15) is what is still missing. Do not send the database password.
 
 **Why.** D1. The current project stays the rollback and is never written by this branch.
 

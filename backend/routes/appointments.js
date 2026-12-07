@@ -90,6 +90,26 @@ router.get('/appointments/availability', asyncHandler(async (req, res) => {
   return res.json({ conflicts, google, available: conflicts.length === 0 && google.busy.length === 0 });
 }));
 
+router.post('/appointments/check-slot', asyncHandler(async (req, res) => {
+  if (!requireTenant(req, res)) return;
+  try {
+    return res.json(await svc.checkSiteVisit(req.tenantId, req.body?.scheduled_at));
+  } catch (err) {
+    return sendError(res, err);
+  }
+}));
+
+router.post('/appointments/book-slot', asyncHandler(async (req, res) => {
+  if (!requireTenant(req, res)) return;
+  if (!(await canTouchLead(req, req.body?.lead_id))) return res.status(404).json({ error: 'Lead not found' });
+  try {
+    const result = await svc.bookSiteVisit(req.tenantId, req.body || {}, { userId: req.userId });
+    return res.status(result.ok ? 201 : 409).json(result);
+  } catch (err) {
+    return sendError(res, err);
+  }
+}));
+
 // POST /v1/appointments
 router.post('/appointments', asyncHandler(async (req, res) => {
   if (!requireTenant(req, res)) return;

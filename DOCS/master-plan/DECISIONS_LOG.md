@@ -2,6 +2,12 @@
 
 Append-only. Locked product decisions stay in `DECISIONS.md`.
 
+## 2026-12-08 continuation
+
+- **DL-12.** Live Supabase MCP returned `https://aqvuvalazacenuavdebd.supabase.co`. That is the old project. No SQL was sent to it in this session. `.cursor/mcp.json` now requests `adtatglfqutaqrbkxwcm`. The running MCP process does not reload from that file by itself.
+- **DL-13.** Cursor's browser reached the Supabase sign-in page for the Mumbai project. It is not authenticated. The desktop Chrome window was not the foreground app. No dashboard setting was changed.
+- **DL-14.** Git: `master-build` is `d148d98`, which contains `fd16347`. Local `main` is `72cf12c` and tracks `origin/main`. Working tree was clean before this continuation. Site-visit slot rules were added in code only. The migration file was not applied.
+
 ## 2026-12-08
 
 - **DL-1.** Supabase MCP is connected and scoped to the existing project (`aqvuvalazacenuavdebd`). It cannot create a second project. P1 create/copy/cutover is `BLOCKED(manual:M2)` and `BLOCKED(manual:M3)`. The old project is read-only from this work. No migration will be applied to it.

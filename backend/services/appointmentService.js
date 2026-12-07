@@ -6,6 +6,7 @@
 
 const db = require('../db');
 const calendar = require('./googleCalendarClient');
+const { normalizeSiteVisits, slotDecision } = require('./siteVisits');
 
 class AppointmentError extends Error {
   constructor(status, message, extra = {}) {
@@ -212,9 +213,96 @@ async function cancelAppointment(tenantId, id) {
   return { appointment: await loadAppointment(tenantId, id), calendar: sync };
 }
 
+async function siteVisitSettings(tenantId) {
+  const r = await db.query('SELECT settings FROM tenants WHERE id = $1', [tenantId]);
+  return normalizeSiteVisits(r.rows[0]?.settings?.site_visits);
+}
+
+async function countSlot(client, tenantId, startIso) {
+  const r = await client.query(
+    `SELECT COUNT(*)::int AS n FROM appointments
+     WHERE tenant_id = $1 AND scheduled_at = $2::timestamptz
+       AND status IN ('scheduled', 'rescheduled', 'confirmed')`,
+    [tenantId, startIso]
+  );
+  return r.rows[0].n;
+}
+
+async function checkSiteVisit(tenantId, when) {
+  const settings = await siteVisitSettings(tenantId);
+  const start = parseWhen(when);
+  const client = await db.getPool().connect();
+  try {
+    const booked = await countSlot(client, tenantId, start.toISOString());
+    const decision = slotDecision({ when: start, settings, booked });
+    return { ...decision, settings, scheduled_at: start.toISOString() };
+  } finally {
+    client.release();
+  }
+}
+
+async function bookSiteVisit(tenantId, input, { userId = null } = {}) {
+  const settings = await siteVisitSettings(tenantId);
+  const start = parseWhen(input.scheduled_at);
+  const lead = await db.query('SELECT id, project_id, name FROM leads WHERE id = $1 AND tenant_id = $2', [input.lead_id, tenantId]);
+  if (!lead.rows[0]) throw new AppointmentError(404, 'Lead not found');
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${tenantId}:${start.toISOString()}`]);
+    const dup = await client.query(
+      `SELECT id FROM appointments
+       WHERE tenant_id = $1 AND lead_id = $2 AND scheduled_at = $3::timestamptz
+         AND status IN ('scheduled', 'rescheduled', 'confirmed')
+       LIMIT 1`,
+      [tenantId, input.lead_id, start.toISOString()]
+    );
+    const booked = await countSlot(client, tenantId, start.toISOString());
+    const decision = slotDecision({
+      when: start,
+      settings,
+      booked,
+      duplicate: Boolean(dup.rows[0]),
+    });
+    if (!decision.ok) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: decision.reason, scheduled_at: start.toISOString() };
+    }
+    const inserted = await client.query(
+      `INSERT INTO appointments (tenant_id, lead_id, project_id, call_id, scheduled_at, duration_minutes, title, notes, status, source, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'scheduled', 'voice', $9)
+       RETURNING id`,
+      [
+        tenantId,
+        input.lead_id,
+        lead.rows[0].project_id || null,
+        input.call_id || null,
+        start.toISOString(),
+        settings.slot_minutes,
+        `Site visit — ${lead.rows[0].name || 'lead'}`.slice(0, 200),
+        input.notes ? String(input.notes).slice(0, 2000) : null,
+        userId,
+      ]
+    );
+    await client.query('COMMIT');
+    const id = inserted.rows[0].id;
+    await mirrorToLead(tenantId, input.lead_id);
+    const appt = await loadAppointment(tenantId, id);
+    const sync = await syncToGoogle(tenantId, appt);
+    return { ok: true, appointment_id: id, appointment: appt, calendar: sync };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   AppointmentError,
   createAppointment,
+  checkSiteVisit,
+  bookSiteVisit,
   updateAppointment,
   cancelAppointment,
   findConflicts,

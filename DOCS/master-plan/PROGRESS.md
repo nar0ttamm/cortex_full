@@ -14,5 +14,6 @@ Branch: `master-build`.
 | P2.11 | not done | Metrics are not posted into `call_analytics`. |
 | P3.1–P3.2 | partial | Composer, classifiers, offline bench. No live model runs. |
 | P3.3 | not done | Needs an API key and the three tune loops. |
-| P4–P11 | not done | See `KNOWN_GAPS.md`. Template file and pre-call sentence only. |
+| P4.2 slot rules | partial | Pure capacity rules and `bookSiteVisit` with an advisory lock. Not applied to a database. Tests passed. |
+| P4–P11 | not done | See `KNOWN_GAPS.md`. |
 | P12 | done as a status report | Checklist and runbook written. Product work above is incomplete. |
