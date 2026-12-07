@@ -8,7 +8,7 @@ Branch: `master-build`.
 | P1.1–P1.2 | done | Read-only inventory. No dump tool. |
 | P1.3 | done | Mumbai project `adtatglfqutaqrbkxwcm` verified via MCP URL. |
 | P1.4 | done | Empty public schema. Baseline plus repo migrations applied there. Extensions including pg_cron and pg_net were already present. |
-| P1.5 | BLOCKED(manual:M3) | Schema is empty of tenant data. Copy needs local connection strings. Not cut over. |
+| P1.5 | done | Copied rows into Mumbai. Failed calls excluded (0 failed rows on Mumbai). Storage objects on the old project: 0. Production env not changed. |
 | P1.6 | done | Pool defaults. `ENV_MIGRATION.md`. No cutover. |
 | P2.1 | done | `ci.yml`. Nightly eval workflow not added. |
 | P2.2–P2.8, P2.10 | done in code | Breaker state is in-process, not the database. |
