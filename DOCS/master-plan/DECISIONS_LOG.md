@@ -2,6 +2,8 @@
 
 Append-only. Locked product decisions stay in `DECISIONS.md`.
 
+- **DL-15.** After M15, `get_project_url` returned `https://adtatglfqutaqrbkxwcm.supabase.co`. Public schema was empty. Applied `0000_baseline.sql` and the repo migrations through `20261208_master_build.sql` on that project only. `tenants.plan` allows `trial`. No production env change. No data copy.
+
 ## 2026-12-08 continuation
 
 - **DL-12.** Live Supabase MCP returned `https://aqvuvalazacenuavdebd.supabase.co`. That is the old project. No SQL was sent to it in this session. `.cursor/mcp.json` now requests `adtatglfqutaqrbkxwcm`. The running MCP process does not reload from that file by itself.
