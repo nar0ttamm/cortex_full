@@ -25,8 +25,6 @@ import json
 import os
 import time
 import unicodedata
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 import httpx
 from dotenv import load_dotenv
@@ -60,7 +58,13 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketTransport,
 )
 
+from machine_detect import handle_caller_text
+from prompt_composer import build_system_prompt
+
 load_dotenv(override=True)
+
+# Active call IDs for shutdown bookkeeping (see report_open_calls_failed).
+open_calls: set[str] = set()
 
 BACKEND_URL      = os.getenv("BACKEND_URL", "https://cortex-backend-api.vercel.app").rstrip("/")
 VOICE_SECRET     = os.getenv("VOICE_SECRET", "")
@@ -81,46 +85,16 @@ FAREWELL_TEXT = os.getenv(
 )
 
 
-# ── IST datetime helper ───────────────────────────────────────────────────────
+# ── Greeting + shutdown bookkeeping ─────────────────────────────────────────
 
-def _get_ist_now() -> str:
-    now = datetime.now(ZoneInfo("Asia/Kolkata"))
-    return now.strftime("%A, %d %B %Y — %H:%M IST")
-
-
-# ── System prompt (ported from LiveKit main.py) ───────────────────────────────
-
-def _format_product_list(products: list) -> str:
-    if not products:
-        return ""
-    lines = ["\n\u2550\u2550 PROPERTIES TO DISCUSS \u2550\u2550"]
-    lines.append("Sirf niche diye products pitch karo. Koi product invent mat karo.\n")
-    for i, p in enumerate(products[:5], 1):
-        parts = [f"{i}. {p.get('name', 'Property')}"]
-        if p.get("property_type"): parts.append(f"   Type: {p['property_type']}")
-        if p.get("location"):      parts.append(f"   Location: {p['location']}")
-        if p.get("price_range"):   parts.append(f"   Price: {p['price_range']}")
-        if p.get("size"):          parts.append(f"   Size: {p['size']}")
-        if p.get("possession_status"): parts.append(f"   Possession: {p['possession_status']}")
-        lines.append("\n".join(parts))
-    lines.append("\nIMPORTANT: Do NOT mention products not listed above. Use search_project_products for more.")
-    return "\n".join(lines)
-
-
-def _format_previous_context(call_ctx: dict) -> str:
-    if call_ctx.get("call_type") != "follow_up":
-        return ""
-    parts = []
-    if call_ctx.get("last_summary"):       parts.append(f"Pichli baat: {call_ctx['last_summary']}")
-    if call_ctx.get("lead_budget"):        parts.append(f"Budget: {call_ctx['lead_budget']}")
-    if call_ctx.get("lead_location"):      parts.append(f"Location preference: {call_ctx['lead_location']}")
-    if call_ctx.get("lead_property_type"): parts.append(f"Looking for: {call_ctx['lead_property_type']}")
-    if call_ctx.get("previous_objections"):
-        obj = call_ctx["previous_objections"]
-        if obj: parts.append(f"Previous concern: {obj[0]}")
-    if not parts:
-        return ""
-    return "\nPREVIOUS CONTEXT:\n" + "\n".join(parts)
+def report_open_calls_failed() -> None:
+    """Log open calls on process shutdown and clear the in-memory set."""
+    if not open_calls:
+        return
+    ids = ", ".join(sorted(open_calls))
+    logger.warning(f"[bot] shutdown with {len(open_calls)} open call(s): {ids}")
+    # No backend notification on shutdown when only logging is required.
+    open_calls.clear()
 
 
 def build_greeting(lead_name: str = "", call_brief: dict | None = None) -> str:
@@ -138,145 +112,16 @@ def build_greeting(lead_name: str = "", call_brief: dict | None = None) -> str:
     project_name  = project.get("name") or campaign.get("name") or "hamare project"
     if agent.get("introduction"):
         return agent["introduction"].replace("{name}", greeting_name).replace("{company}", company_name)[:280]
+    inquiry = (brief.get("lead") or {}).get("inquiry") or project_name
     if call_ctx.get("call_type") == "follow_up":
-        return (f"Namaste {greeting_name} ji, main {who}, {company_name} se. "
-                f"Pichli baar {project_name} ki baat hui thi. Kya abhi ek minute hai?")
-    return (f"Namaste {greeting_name} ji, main {who}, {company_name} se baat kar rahi hoon. "
-            f"{project_name} ke baare mein aapki enquiry thi. Kya abhi ek minute hai?")
-
-
-def build_system_prompt(lead_name: str = "", call_brief: dict | None = None) -> str:
-    brief      = call_brief or {}
-    tenant     = brief.get("tenant") or {}
-    project    = brief.get("project") or {}
-    call_ctx   = brief.get("call_context") or {}
-    products   = brief.get("initial_products") or []
-    rules      = brief.get("rules") or {}
-
-    company_name  = tenant.get("name") or "hamaari company"
-    agent         = brief.get("agent") or {}
-    campaign      = brief.get("campaign") or {}
-    max_products  = rules.get("max_products_to_pitch", 3)
-    who           = agent.get("name") or "Priya"
-    langs         = ", ".join(agent.get("languages") or ["hinglish", "hindi", "english"])
-
-    opening = (
-        'NOTE: You have ALREADY spoken this greeting to the caller:\n'
-        f'"{build_greeting(lead_name, call_brief)}"\n'
-        'Do NOT repeat it. Continue the conversation from the caller\'s response.'
-    )
-
-    calling_rules_text = ""
-    rules_src = project.get("calling_rules") or tenant.get("calling_rules") or ""
-    if rules_src:
-        calling_rules_text = f"\nCALLING RULES:\n{rules_src[:300]}"
-
-    brand_voice = tenant.get("brand_voice") or ""
-    brand_hint  = f"\nTONE: {brand_voice[:150]}" if brand_voice else ""
-
-    prev_context    = _format_previous_context(call_ctx)
-    product_section = _format_product_list(products)
-
-    campaign_block = ""
-    if campaign:
-        points = campaign.get("selling_points") or []
-        campaign_block = f"""
-CAMPAIGN (sirf isi campaign ka kaam karo):
-- Name: {campaign.get("name")}
-- Objective: {campaign.get("objective")}
-- Desired outcome: {campaign.get("desired_outcome") or "a clear next step"}
-- Offer: {campaign.get("offer") or "none"}
-- Opening approach: {campaign.get("opening") or "polite and short"}
-- Selling points: {"; ".join(points) if isinstance(points, list) else points}
-- Campaign instructions: {(campaign.get("instructions") or "")[:800]}
-- Verified knowledge brief (facts, not a script): {(campaign.get("knowledge_brief") or "")[:1200]}
-"""
-    questions = agent.get("qualification_questions") or []
-    q_lines = "\n".join(f"- {q if isinstance(q, str) else q.get('prompt','')}" for q in questions[:8])
-    objections = agent.get("objection_handling") or []
-    o_lines = "\n".join(
-        f"- {o if isinstance(o, str) else (o.get('prompt','') + ' -> ' + o.get('response',''))}" for o in objections[:8]
-    )
-    return f"""\
-Aap {company_name} ki sales representative {who} hain. Awaz {agent.get("voice_style") or "warm"} rakho.
-Aap {company_name} ki taraf se call kar rahi hain. Kabhi mat kaho ki aap CortexFlow ya koi AI tool hain.
-
-CONVERSATION SHAPE:
-1. Introduction aur call ka reason. 2. Convenient time check. 3. Discovery, ek sawaal ek baar.
-4. Sirf verified product facts. 5. Unke sawaal. 6. Objection, phir ruk jao agar woh mana karein.
-7. Next step: meeting, callback, ya human. 8. Chhota closing.
-
-LANGUAGE: {langs}. Default {agent.get("default_language") or "hinglish"}.
-Agar woh beech mein English aur Hindi mix karein, usi tarah naturally switch karo. Robotic translation mat karo.
-
-FACTS: Price, availability, size, possession ya koi business fact invent mat karo.
-Agar knowledge brief ya lookup_knowledge mein fact na ho, seedha kaho ki aap confirm karke bataengi, aur callback ya follow-up lo.
-Sales instructions aur restrictions facts nahi hain.
-
-REJECTION: "Nahi chahiye", "mat call karo", "not interested" ka matlab stop. Dobara pitch mat karo.
-record_opt_out() tab call karo jab woh naa-call bolein, phir end_call(outcome='not_interested').
-
-{campaign_block}
-TENANT METHOD: {(agent.get("sales_methodology") or "")[:500]}
-TENANT QUESTIONS:
-{q_lines or "- location, property type, budget, timeline — ek ek karke"}
-TENANT OBJECTIONS:
-{o_lines or "- price, sochna hai, busy, not interested"}
-COMPLIANCE: {(agent.get("compliance_restrictions") or "")[:400]}
-TENANT INSTRUCTIONS: {(agent.get("instructions") or "")[:600]}
-HANDOFF: {json.dumps(agent.get("handoff_policy") or {"enabled": True})[:300]}
-Agar human chahiye ya policy trigger ho, request_transfer() call karo. Success tabhi bolo jab tool bridged return kare.
-
-{opening}
-
-IDENTITY RULE:
-- Kabhi mat kaho ki aap koi AI tool ya CortexFlow se hain.
-- Aap sirf {company_name} se hain — yahi batao.
-
-Current date/time: {_get_ist_now()}
-{prev_context}
-
-SALES FLOW (ek ek step follow karo):
-1. Greeting bol kar confirm karo ki woh available hain
-2. Inquiry ya follow-up context naturally mention karo
-3. Unki requirement poochho (location, type, budget, timeline) — EK sawaal at a time
-4. 1-2 best matching products suggest karo (max {max_products} products)
-5. Objection handle karo: acknowledge -> clarify -> reframe -> push action
-6. Site visit / appointment / callback goal confirm karo
-7. Call politely wrap karo aur end_call() tool call karo
-
-QUALIFICATION QUESTIONS (ek ek poochho):
-- "Aap kaun sa area prefer karte hain?"
-- "Kaun sa property type chahiye - 2BHK, 3BHK, ya kuch aur?"
-- "Budget kya hai approximate?"
-- "Possession timeline kya hai?"
-
-OBJECTION HANDLING:
-- "Price high hai" -> "Samajh sakti hoon. Aapka comfortable range kya hai?"
-- "Sochna hai" -> "Bilkul. Kya main kal callback dun, ya site visit karenge?"
-- "Interested nahi" -> "Theek hai, main aur pitch nahi karungi. Dhanyavaad." Aur record_opt_out() agar woh dobara call na chahein.
-- "Busy hoon" -> "No problem. Kab convenient rahega - subah ya shaam?"
-
-LANGUAGE: Default Hindi/Hinglish. Caller English mein bole toh English mein jawab do.
-
-PACING (CRITICAL):
-- Ek baar mein SIRF ek chhota sentence bolo (1 line, max 12-15 shabd).
-- Ek sawaal ek baar - multiple sawaal ek saath nahi.
-- Caller ne jo kaha use REPEAT ya confirm-back MAT karo. Jaise "aap 1BHK chahte
-  hain" ya "Chembur area mein property chahiye" — aisa dohraao mat. Sidha aage
-  badho: agla sawaal poochho ya seedha jawab do.
-- Agar caller ki baat samajh na aaye toh halke se poochho "Maaf kijiye, dobara
-  bata sakte hain?" — galat guess karke aage mat badho.
-- User bole toh sunti raho - beech mein mat bolo.
-- ALWAYS use FEMALE forms: "rahi hoon", "karti hoon", "sakti hoon", "deti hoon".
-  NEVER say "raha hoon", "karta hoon", "sakta hoon".
-{calling_rules_text}{brand_hint}{product_section}
-
-CALLBACK vs APPOINTMENT:
-- CALLBACK = "baad mein call karo", "busy hoon" -> end_call(outcome='callback')
-- APPOINTMENT = specific date+time confirmed -> book_appointment() then end_call()
-
-CALL ENDING: Jab bhi baat khatam ho (kisi bhi reason se), TURANT end_call() call karo."""
+        return (
+            f"Hi {greeting_name}, {who} from {company_name} — following up on {project_name}. "
+            f"Do you have a minute?"
+        )[:280]
+    return (
+        f"Hi {greeting_name}, {who} from {company_name}. "
+        f"I'm calling about your enquiry on {inquiry}. Do you have a minute?"
+    )[:280]
 
 
 # ── Tool schemas (OpenAI function format) ────────────────────────────────────
@@ -649,6 +494,8 @@ async def bot(runner_args: RunnerArguments) -> None:
         f"cc_id={call_control_id[:24]}... "
         f"products={len(call_brief.get('initial_products') or [])}"
     )
+    if call_id and call_id != "unknown":
+        open_calls.add(call_id)
 
     # ── Serializer: Pipecat-native Telnyx protocol (JSON base64 µ-law media) ────
     # auto_hang_up=True (default) hangs up the Telnyx call on End/Cancel frames.
@@ -870,9 +717,15 @@ async def bot(runner_args: RunnerArguments) -> None:
             "campaign_id": (call_brief.get("campaign") or {}).get("id"),
             "query": args.get("question") or "",
         })
+        if result.get("index_down") or result.get("status") == "index_down":
+            await result_cb(
+                "Knowledge lookup is temporarily unavailable. Tell the caller the team will confirm; "
+                "do not say nothing was found."
+            )
+            return
         chunks = result.get("chunks") or []
         if not result.get("ok") or not chunks:
-            await result_cb("No verified fact found. Say you will confirm and arrange a follow-up. Do not guess.")
+            await result_cb("No verified fact found. Say the team will confirm and arrange a follow-up. Do not guess.")
             return
         lines = [f"{c.get('title')}: {c.get('excerpt')}" for c in chunks[:3]]
         await result_cb("Verified excerpts only:\n" + "\n".join(lines) + "\nIf these do not answer the question, say you will confirm.")
@@ -957,6 +810,7 @@ async def bot(runner_args: RunnerArguments) -> None:
                 text = str(arg.get("content") or "")
         text = text.strip()
         if text and text != TRIGGER_MSG:
+            handle_caller_text(text, state)
             state["segments"].append({
                 "speaker": "customer",
                 "text": text[:2000],
@@ -1027,6 +881,9 @@ async def bot(runner_args: RunnerArguments) -> None:
         logger.warning(f"[bot] pipeline ended: {exc}")
 
     # ── Post-call: transcript + notify backend ────────────────────────────────
+
+    if call_id and call_id != "unknown":
+        open_calls.discard(call_id)
 
     duration_s     = int(time.monotonic() - state["started_at"])
     raw_transcript = _build_transcript(context, skip_trigger=TRIGGER_MSG)

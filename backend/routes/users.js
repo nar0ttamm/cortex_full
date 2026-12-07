@@ -90,7 +90,7 @@ router.post('/users/create', asyncHandler(async (req, res) => {
   if (!['manager', 'executive'].includes(role)) {
     return res.status(400).json({ error: 'Role must be manager or executive' });
   }
-  if (req.role && !['admin', 'manager'].includes(req.role)) {
+  if (!req.role || !['admin', 'manager'].includes(req.role)) {
     return res.status(403).json({ error: 'Only admins and managers can add people' });
   }
   try {

@@ -131,7 +131,18 @@ export default function LeadDetailPage() {
     setCallActionOk(null);
     setStartingCall(true);
     try {
-      await startAiCall(tenantId, leadId);
+      try {
+        await startAiCall(tenantId, leadId);
+      } catch (err: unknown) {
+        const coded = err as Error & { code?: string };
+        if (coded.code === 'outside_window') {
+          const proceed = window.confirm('This is outside normal calling hours. Calls now may annoy leads and may not comply with calling-hour rules.');
+          if (!proceed) throw err;
+          await startAiCall(tenantId, leadId, true);
+        } else {
+          throw err;
+        }
+      }
       setCallActionOk('Call started successfully. Connecting now…');
       await fetchLeadCalls();
       await fetchLead();

@@ -1,0 +1,12 @@
+const fs = require('fs');
+const t = fs.readFileSync('DOCS/master-plan/CORTEXFLOW_MASTER_SUPER_PROMPT.md', 'utf8');
+const fence = t.indexOf('```json');
+if (fence < 0) throw new Error('fence missing');
+const brace = t.indexOf('{', fence);
+const endFence = t.indexOf('\n```', brace);
+if (brace < 0 || endFence < 0) throw new Error('bounds missing');
+const json = t.slice(brace, endFence).replace(/\s+$/, '') + '\n';
+const data = JSON.parse(json);
+fs.mkdirSync('evals/scenarios', { recursive: true });
+fs.writeFileSync('evals/scenarios/scenarios.json', json);
+console.log('scenarios', data.scenarios.length, 'bytes', json.length);

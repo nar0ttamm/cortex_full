@@ -37,7 +37,12 @@ router.post('/calls/start', asyncHandler(async (req, res) => {
   const tenant_id = req.tenantId || (typeof req.body.tenant_id === 'string' ? req.body.tenant_id.trim() : req.body.tenant_id);
   const lead_id = typeof req.body.lead_id === 'string' ? req.body.lead_id.trim() : req.body.lead_id;
   try {
-    const result = await startOutboundCall({ tenantId: tenant_id, leadId: lead_id });
+    const result = await startOutboundCall({
+      tenantId: tenant_id,
+      leadId: lead_id,
+      confirmOutsideWindow: req.body.confirm_outside_window === true,
+      actorEmail: req.userEmail || null,
+    });
     return res.json(result);
   } catch (err) {
     if (err instanceof StartCallError) {

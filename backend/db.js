@@ -30,8 +30,9 @@ function getPool() {
       ssl: sslConfig(),
       // Session-mode pooler (port 5432) has a small client limit shared by all
       // serverless instances, so keep this low.
-      max: 2,
-      idleTimeoutMillis: 30000,
+      // Transaction-mode pooler (port 6543). Keep the pool small for serverless.
+      max: Math.min(5, Math.max(3, parseInt(process.env.PG_POOL_MAX || '4', 10) || 4)),
+      idleTimeoutMillis: parseInt(process.env.PG_IDLE_TIMEOUT_MS || '10000', 10),
       connectionTimeoutMillis: 10000
     });
   }

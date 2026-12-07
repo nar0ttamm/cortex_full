@@ -13,9 +13,10 @@ module.exports = {
   // Encryption
   encryptionKey: e(process.env.ENCRYPTION_KEY),
 
-  // Calling
-  callingMode: e(process.env.CALLING_MODE) || 'simulated', // 'simulated' | 'live'
+  // Calling. CALLING_MODE was removed (it did not gate dials). Real dials depend on
+  // VOICE_SERVICE_URL and, for the queue, CALL_QUEUE_ENABLED exactly "true".
   callDelaySeconds: parseInt(process.env.CALL_DELAY_SECONDS || '120', 10),
+  voiceContractVersion: parseInt(process.env.VOICE_CONTRACT_VERSION || '1', 10),
 
   // Public URL of this backend (used in webhook/callback URLs)
   backendUrl: e(process.env.BACKEND_URL) || 'http://localhost:4000',

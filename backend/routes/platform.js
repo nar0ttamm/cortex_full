@@ -29,6 +29,9 @@ router.put('/platform/settings/:key', asyncHandler(async (req, res) => {
 
 router.post('/platform/emergency-stop', asyncHandler(async (req, res) => {
   const active = req.body?.active !== false;
+  if (active && req.body?.confirm !== 'STOP CALLING') {
+    return res.status(400).json({ error: 'Type STOP CALLING to confirm the emergency stop.' });
+  }
   const settings = await setPlatformSetting('emergency_stop', { active, reason: req.body?.reason || null }, req.platformActor);
   if (active) {
     await db.query(

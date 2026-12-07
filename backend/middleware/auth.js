@@ -7,6 +7,7 @@
  */
 
 const crypto = require('crypto');
+const { timingSafeEqualText } = require('../services/comms/webhookAuth');
 const config = require('../config');
 const db = require('../db');
 
@@ -162,7 +163,7 @@ function requireVoiceSecret(req, res, next) {
     return next();
   }
   const secret = req.headers['x-voice-secret'] || '';
-  if (secret !== config.voiceSecret) {
+  if (!timingSafeEqualText(secret, config.voiceSecret)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   return next();
@@ -178,7 +179,9 @@ function requireCronSecret(req, res, next) {
   }
   const auth = bearerToken(req);
   const voice = req.headers['x-voice-secret'] || '';
-  if (auth === expected || voice === config.voiceSecret) {
+  const cronOk = timingSafeEqualText(auth, expected);
+  const voiceOk = config.voiceSecret && timingSafeEqualText(voice, config.voiceSecret);
+  if (cronOk || voiceOk) {
     return next();
   }
   return res.status(401).json({ error: 'Unauthorized' });
@@ -192,7 +195,7 @@ function requireAdminToken(req, res, next) {
     return next();
   }
   const token = req.headers['x-admin-token'] || bearerToken(req);
-  if (token !== config.adminToken) {
+  if (!timingSafeEqualText(token, config.adminToken)) {
     return res.status(401).json({ error: 'Unauthorized: invalid admin token' });
   }
   return next();

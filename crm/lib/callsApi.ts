@@ -45,7 +45,7 @@ export async function fetchCallsForTenant(
   return res.json();
 }
 
-export async function startAiCall(tenantId: string, leadId: string): Promise<{ call_id: string }> {
+export async function startAiCall(tenantId: string, leadId: string, confirmOutsideWindow = false): Promise<{ call_id: string }> {
   if (!API_URL) throw new Error('NEXT_PUBLIC_API_URL is not set');
 
   const tid = tenantId.trim();
@@ -54,7 +54,7 @@ export async function startAiCall(tenantId: string, leadId: string): Promise<{ c
   const res = await fetch(`${API_URL}/v1/calls/start`, {
     method: 'POST',
     headers: await getBackendAuthHeaders(),
-    body: JSON.stringify({ tenant_id: tid, lead_id: lid }),
+    body: JSON.stringify({ tenant_id: tid, lead_id: lid, confirm_outside_window: confirmOutsideWindow }),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -68,7 +68,9 @@ export async function startAiCall(tenantId: string, leadId: string): Promise<{ c
           : null;
     // Prefer voice VM / upstream detail (e.g. Unauthorized) over generic backend wrapper text.
     const msg = detailMsg || data.error || `HTTP ${res.status}`;
-    throw new Error(msg);
+    const error = new Error(msg) as Error & { code?: string };
+    error.code = typeof data.code === 'string' ? data.code : undefined;
+    throw error;
   }
   return data;
 }

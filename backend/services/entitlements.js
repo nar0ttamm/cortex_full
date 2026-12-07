@@ -15,7 +15,7 @@ const db = require('../db');
 
 const DEFAULT_PLAN_LIMITS = {
   trial: {
-    leads: 100, ai_calls: 50, call_minutes: 60, active_campaigns: 1, concurrent_calls: 1, users: 2, kb_documents: 10,
+    leads: 100, ai_calls: 50, call_minutes: 60, active_campaigns: 1, concurrent_calls: 1, users: 25, kb_documents: 10,
     features: ['campaigns', 'knowledge_base', 'warm_transfer', 'calendar', 'whatsapp'],
   },
   starter: {

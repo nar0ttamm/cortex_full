@@ -1,5 +1,5 @@
 /**
- * Plans, the 3-day trial, and Razorpay one-time orders (30-day periods).
+ * Plans, the 7-day trial, and Razorpay one-time orders (30-day periods).
  * Prices come from env (RAZORPAY_PRICE_<PLAN>_PAISE); nothing is charged
  * unless the key id, key secret, and a price are all set.
  */
@@ -9,7 +9,7 @@ const db = require('../db');
 const config = require('../config');
 const { timingSafeEqualText } = require('./comms/webhookAuth');
 
-const TRIAL_DAYS = 3;
+const TRIAL_DAYS = 7;
 const PERIOD_DAYS = 30;
 
 const PLANS = [

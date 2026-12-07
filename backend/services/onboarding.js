@@ -43,7 +43,7 @@ async function provisionWorkspace(userId, details) {
     const slug = `${details.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)}-${tenantId.slice(0, 8)}`;
     await client.query(
       `INSERT INTO tenants (id, name, slug, status, onboarding_completed, plan, subscription_status, industry, address, gstin, trial_ends_at, settings)
-       VALUES ($1, $2, $3, 'active', true, $7, 'trialing', $4, $5, $6, NOW() + INTERVAL '3 days', $8::jsonb)
+       VALUES ($1, $2, $3, 'active', true, $7, 'trialing', $4, $5, $6, NOW() + INTERVAL '7 days', $8::jsonb)
        ON CONFLICT (id) DO NOTHING`,
       [tenantId, details.companyName, slug, details.industry, details.address || null, details.gstin || null,
         details.plan, JSON.stringify(details.plan === 'trial' ? {} : { requested_plan: details.plan })]

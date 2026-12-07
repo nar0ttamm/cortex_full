@@ -21,3 +21,6 @@ loguru>=0.7.0
 
 # Telnyx webhook Ed25519 signature verification
 PyNaCl>=1.5.0
+
+# Tests (pipecat-server/tests)
+pytest>=8.0.0

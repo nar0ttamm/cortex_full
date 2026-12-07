@@ -35,8 +35,13 @@ export default function PlatformPage() {
   };
 
   const emergency = async (active: boolean) => {
+    let confirm: string | undefined;
+    if (active) {
+      confirm = window.prompt('Type STOP CALLING to pause every workspace.') || '';
+      if (confirm !== 'STOP CALLING') return;
+    }
     const headers = await getBackendAuthHeaders();
-    const res = await fetch(`${API}/v1/platform/emergency-stop`, { method: 'POST', headers, body: JSON.stringify({ active, reason: 'Operator stop' }) });
+    const res = await fetch(`${API}/v1/platform/emergency-stop`, { method: 'POST', headers, body: JSON.stringify({ active, confirm, reason: 'Operator stop' }) });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) { setError(body.error || 'Could not update the stop'); return; }
     setSettings(body.settings);

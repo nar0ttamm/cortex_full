@@ -1,0 +1,22 @@
+{
+  "templates": [
+    {
+      "name": "team_will_call",
+      "category": "utility",
+      "body_en": "Our team at {{1}} will call you shortly.",
+      "body_hi": "{{1}} ki team aapko jald call karegi."
+    },
+    {
+      "name": "tried_to_reach",
+      "category": "utility",
+      "body_en": "We tried to reach you from {{1}} about {{2}}. You can reply to this message.",
+      "body_hi": "{{1}} se {{2}} ke baare mein call nahi lag payi. Aap is message ka reply kar sakte hain."
+    },
+    {
+      "name": "visit_confirmed",
+      "category": "utility",
+      "body_en": "Your visit to {{1}} is booked for {{2}}.",
+      "body_hi": "{{1}} ki site visit {{2}} ko book ho gayi hai."
+    }
+  ]
+}

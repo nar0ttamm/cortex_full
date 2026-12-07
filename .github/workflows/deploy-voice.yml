@@ -1,0 +1,53 @@
+name: Deploy voice
+on:
+  workflow_dispatch:
+    inputs:
+      drain:
+        description: Drain the current instance before deploying
+        type: boolean
+        default: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Note
+        run: |
+          echo "This workflow builds and deploys only after M5 and M6 are done."
+          echo "Drain requested: ${{ inputs.drain }}"
+          echo "It does not run on push. It does not set CALL_QUEUE_ENABLED."
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and deploy
+        run: |
+          set -euo pipefail
+          REGION="${{ vars.GCP_REGION }}"
+          PROJECT="${{ vars.GCP_PROJECT }}"
+          REPO="${{ vars.ARTIFACT_REPO }}"
+          SERVICE="${{ vars.CLOUD_RUN_SERVICE }}"
+          IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/cortex-voice:${GITHUB_SHA}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" pipecat-server
+          docker push "$IMAGE"
+          if [ "${{ inputs.drain }}" = "true" ]; then
+            URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)' || true)
+            if [ -n "$URL" ]; then
+              curl -fsS -X POST "$URL/voice/drain" -H "x-voice-secret: ${VOICE_SECRET:-}" || true
+            fi
+          fi
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --max-instances=1 \
+            --concurrency=4 \
+            --timeout=3600 \
+            --cpu-boost \
+            --no-allow-unauthenticated
+        env:
+          VOICE_SECRET: ${{ secrets.VOICE_SECRET }}

@@ -115,7 +115,7 @@ async function processWebhookPayload({ tenantId, integrationKey, payload, dryRun
   const initialMetadata = {
     scheduled_call_at: scheduledCallAt,
     call_initiated: false,
-    calling_mode: process.env.CALLING_MODE || 'simulated',
+    calling_mode: null,
     integration_source: integrationKey,
     ...(normalized.metadata || {}),
   };

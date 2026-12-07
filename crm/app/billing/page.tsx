@@ -131,7 +131,7 @@ function BillingContent() {
         <>
           <Section title="Current plan">
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span className="font-semibold capitalize text-[var(--fg)]">{status?.plan === 'trial' ? '3-day free trial' : status?.plan || '—'}</span>
+              <span className="font-semibold capitalize text-[var(--fg)]">{status?.plan === 'trial' ? '7-day free trial' : status?.plan || '—'}</span>
               {statusBadge}
               {status?.status === 'trialing' && status.trial_ends_at && <span className="text-[var(--fg-muted)]">Trial ends {new Date(status.trial_ends_at).toLocaleString('en-IN')}</span>}
               {status?.status === 'active' && status.current_period_end && <span className="text-[var(--fg-muted)]">Paid through {new Date(status.current_period_end).toLocaleDateString('en-IN')}</span>}
@@ -139,7 +139,7 @@ function BillingContent() {
           </Section>
 
           {!status?.billing_configured && (
-            <Notice tone="warn">Online payment is not live yet. Your workspace keeps working on the trial; choose a plan here once payments open, or contact CortexFlow.</Notice>
+            <Notice tone="warn">Contact us to start a paid plan. Online checkout is not configured, so no payment button will run.</Notice>
           )}
           {!isAdmin && <Notice>Only the workspace admin can change the plan.</Notice>}
 
@@ -149,8 +149,8 @@ function BillingContent() {
                 <h3 className="font-serif text-2xl text-[var(--fg)]">{p.name}</h3>
                 <p className="mt-1 flex-1 text-sm text-[var(--fg-muted)]">{p.tagline}</p>
                 <p className="mt-4 text-lg font-semibold text-[var(--fg)]">{p.contactSales ? 'Custom' : p.amount_paise ? `${inr(p.amount_paise)} / 30 days` : 'Price not set yet'}</p>
-                {p.contactSales ? (
-                  <a href="mailto:hello@cortexflow.in?subject=CortexFlow%20Enterprise" className="cf-btn-secondary mt-4 !py-2 text-sm">Contact us</a>
+                {p.contactSales || !status?.billing_configured ? (
+                  <a href="mailto:hello@cortexflow.in?subject=CortexFlow%20plan" className="cf-btn-secondary mt-4 !py-2 text-sm">Contact us to start</a>
                 ) : (
                   <button
                     type="button"

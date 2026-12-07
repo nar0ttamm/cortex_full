@@ -14,6 +14,12 @@ const { resolveProject } = require('./projectResolver');
 const { callConsentDecision } = require('./callQueueService');
 const { assertCanCall, EntitlementError } = require('./entitlements');
 const { markCampaignLeadCalling } = require('./campaignService');
+const { inWindow, zonesForLead } = require('./callingWindow');
+const { getPlatformSettings } = require('./platformSettings');
+const { canDial, recordSystemFailure, recordProbeResult } = require('./circuitBreaker');
+const breakerStore = require('./breakerStore');
+const { waitUntilVoiceReady } = require('./voiceReadiness');
+const { audit } = require('./audit');
 
 class StartCallError extends Error {
   constructor(status, message, extra = {}) {
@@ -23,7 +29,7 @@ class StartCallError extends Error {
   }
 }
 
-async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId = null, campaignLeadId = null }) {
+async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId = null, campaignLeadId = null, confirmOutsideWindow = false, actorEmail = null }) {
   if (!tenantId || !leadId) {
     throw new StartCallError(400, 'Missing required fields: tenant_id, lead_id');
   }
@@ -43,7 +49,7 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
   }
 
   const leadResult = await db.query(
-    'SELECT id, name, phone, inquiry, project_id FROM leads WHERE id = $1 AND tenant_id = $2',
+    'SELECT id, name, phone, inquiry, project_id, metadata FROM leads WHERE id = $1 AND tenant_id = $2',
     [leadId, tenantId]
   );
   if (leadResult.rows.length === 0) {
@@ -53,6 +59,39 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
   const consent = await callConsentDecision(tenantId, leadId);
   if (!consent.allowed) {
     throw new StartCallError(403, `Call blocked: ${consent.reason}`);
+  }
+
+  const gate = canDial(breakerStore.get());
+  if (!gate.ok) {
+    throw new StartCallError(423, gate.reason, { code: 'circuit_open' });
+  }
+
+  if (!isDemo) {
+    let settings;
+    try {
+      settings = await getPlatformSettings();
+    } catch (err) {
+      throw new StartCallError(503, 'Calling hours could not be checked. The call was not placed.');
+    }
+    const zones = zonesForLead({ phone: lead.phone, metadata: lead.metadata }, settings.calling_window.default_timezone);
+    if (!inWindow(new Date(), zones, settings.calling_window)) {
+      if (!confirmOutsideWindow) {
+        throw new StartCallError(409, 'This is outside normal calling hours. Calls now may annoy leads and may not comply with calling-hour rules.', { code: 'outside_window' });
+      }
+      await audit({
+        tenantId,
+        action: 'call_outside_window',
+        entityType: 'lead',
+        entityId: leadId,
+        metadata: { actor: actorEmail || null, at: new Date().toISOString() },
+      }).catch(() => {});
+    }
+  }
+
+  try {
+    await waitUntilVoiceReady(config);
+  } catch (err) {
+    throw new StartCallError(503, err.message || 'Voice service is not ready. No call was placed.');
   }
 
   if (!lead.project_id) {
@@ -157,6 +196,7 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       await markCallFailed(callId, leadId, err.error || `HTTP ${response.status}`);
+      breakerStore.set(recordSystemFailure(breakerStore.get()));
       const upstream = err && typeof err.error === 'string' ? err.error : '';
       const hint =
         upstream === 'Unauthorized'

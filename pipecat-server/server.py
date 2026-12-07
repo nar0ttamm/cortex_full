@@ -116,11 +116,17 @@ MAX_CONCURRENT_CALLS = int(os.getenv("MAX_CONCURRENT_CALLS", "4"))
 # Number of live media-stream (WebSocket) sessions currently running.
 _active_calls = 0
 
+VOICE_CONTRACT_VERSION = int(os.getenv("VOICE_CONTRACT_VERSION", "1"))
+GIT_SHA = os.getenv("GIT_SHA", "unknown")
+_server_ready = True
+_draining = False
+
 # Pre-load the Pipecat bot + heavy deps at IMPORT time (server startup), not
 # lazily on the first WebSocket. Importing pipecat (transformers/onnx) takes
 # several seconds and, if done inside the call path, blocks the asyncio event
 # loop long enough for Telnyx media streaming to time out (error 90046).
 from bot import bot as run_pipecat_bot                       # noqa: E402
+from bot import report_open_calls_failed                     # noqa: E402
 from pipecat.runner.types import WebSocketRunnerArguments    # noqa: E402
 
 
@@ -359,13 +365,19 @@ async def _queue_poller(session: aiohttp.ClientSession) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _server_ready
     app.state.http = aiohttp.ClientSession()
+    app.state.ready = True
+    app.state.draining = False
+    _server_ready = True
     logger.info(f"[server] CortexFlow Pipecat server starting on port {SERVER_PORT}")
     logger.info(f"[server] Public domain: https://{SERVER_DOMAIN}")
     poller = asyncio.create_task(_queue_poller(app.state.http))
     yield
     poller.cancel()
+    report_open_calls_failed()
     await app.state.http.close()
+    _server_ready = False
 
 
 app = FastAPI(title="CortexFlow Pipecat Server", lifespan=lifespan)
@@ -563,29 +575,45 @@ async def websocket_endpoint(
             pass
 
 
-# ── Health check ──────────────────────────────────────────────────────────────
-def _env_filled(name: str) -> bool:
-    return bool((os.getenv(name) or "").strip())
+# ── Voice control + health ────────────────────────────────────────────────────
+
+def _require_voice_secret(request: Request) -> None:
+    if not VOICE_SECRET:
+        return
+    provided = request.headers.get("x-voice-secret", "")
+    if not hmac.compare_digest(provided, VOICE_SECRET):
+        raise HTTPException(401, "Unauthorized")
+
+
+@app.post("/voice/prepare")
+async def voice_prepare(request: Request) -> JSONResponse:
+    _require_voice_secret(request)
+    return JSONResponse({
+        "ready": bool(getattr(request.app.state, "ready", _server_ready)),
+        "draining": bool(getattr(request.app.state, "draining", _draining)),
+        "contract": VOICE_CONTRACT_VERSION,
+    })
+
+
+@app.post("/voice/drain")
+async def voice_drain(request: Request) -> JSONResponse:
+    global _draining
+    _require_voice_secret(request)
+    _draining = True
+    request.app.state.draining = True
+    logger.info("[server] drain mode enabled — new calls should be refused upstream")
+    return JSONResponse({"draining": True})
 
 
 @app.get("/health")
-async def health():
-    eleven_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
-    waiting_on = []
-    if not TELNYX_API_KEY:
-        waiting_on.append("TELNYX_API_KEY")
-    if not eleven_key.startswith("sk_"):
-        waiting_on.append("ELEVENLABS_API_KEY")
+async def health(request: Request):
     return {
         "status": "ok",
-        "telnyx_configured": bool(TELNYX_API_KEY and TELNYX_CC_APP_ID),
-        "elevenlabs_configured": eleven_key.startswith("sk_"),
-        "deepgram_configured": _env_filled("DEEPGRAM_API_KEY"),
-        "openai_configured": _env_filled("OPENAI_API_KEY"),
-        "voice_secret_configured": bool(VOICE_SECRET),
-        "phone_number": TELNYX_PHONE_NUMBER,
-        "domain": SERVER_DOMAIN,
-        "waiting_on": waiting_on or None,
+        "contract": VOICE_CONTRACT_VERSION,
+        "build_sha": GIT_SHA,
+        "ready": bool(getattr(request.app.state, "ready", _server_ready)),
+        "draining": bool(getattr(request.app.state, "draining", _draining)),
+        "active_calls": _active_calls,
     }
 
 

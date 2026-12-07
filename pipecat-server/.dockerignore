@@ -1,0 +1,15 @@
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.*
+.git
+*.md
+tests/
+deploy.sh
+setup_server.sh
+install_deps.sh
+provision_remote.sh
+update_telnyx.sh
+testcall.sh
+nginx-cortex-pipecat.conf

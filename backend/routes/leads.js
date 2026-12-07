@@ -6,7 +6,7 @@ const { VALID_STATUSES, STATUS_TRANSITIONS, getLeadById, getLeadByPhone, mergeLe
 const { sendLeadEntryNotifications, getAdminContact } = require('../services/notificationService');
 const { enqueueCall } = require('../services/callQueueService');
 const { resolveProject } = require('../services/projectResolver');
-const { seesAllLeads, canViewLead } = require('../services/leadAccess');
+const { seesAllLeads, canViewLead, visibilitySql } = require('../services/leadAccess');
 const { isAllowedLeadStatus } = require('../services/leadStatuses');
 const { parseCsv, leadFromCsvRow } = require('../services/csvParse');
 const { buildTimeline } = require('../services/leadTimeline');
@@ -76,7 +76,7 @@ router.post('/lead/ingest', asyncHandler(async (req, res) => {
   const initialMetadata = {
     scheduled_call_at: needsProject ? null : scheduledCallAt,
     call_initiated: false,
-    calling_mode: config.callingMode,
+    calling_mode: null,
     needs_project_assignment: needsProject,
     project_assignment_reason: needsProject
       ? (resolved.activeCount > 1
@@ -570,7 +570,11 @@ router.get('/analytics/conversion', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId || req.query.tenantId;
   if (!tenantId) return res.status(400).json({ error: 'tenantId required' });
 
-  const leads = await db.query(`${LEAD_SELECT} WHERE l.tenant_id = $1`, [tenantId]);
+  const vis = visibilitySql('l', req.role, 2);
+  const leads = await db.query(
+    `${LEAD_SELECT} WHERE l.tenant_id = $1${vis.sql}`,
+    vis.sql ? [tenantId, req.userId || null] : [tenantId]
+  );
   const tenant = await db.query(`SELECT settings FROM tenants WHERE id = $1`, [tenantId]);
   const averageDealValue = tenant.rows[0]?.settings?.average_deal_value ?? null;
   const conversion = buildConversionMetrics(leads.rows, { averageDealValue });

@@ -71,6 +71,11 @@ async function sendWhatsApp({ tenantId, to, campaignKey, templateParams = [], le
  * Failures are logged but do NOT throw — lead save is never blocked by notification errors.
  */
 async function sendLeadEntryNotifications({ tenantId, lead, adminEmail, adminPhone }) {
+  let company = 'our team';
+  try {
+    const named = await db.query('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+    if (named.rows[0]?.name) company = named.rows[0].name;
+  } catch { /* keep the generic line */ }
   const leadName = escapeHtml(lead.name || 'New Lead');
   const leadPhone = escapeHtml(lead.phone || '');
   const leadEmail = lead.email || null;
@@ -98,7 +103,7 @@ async function sendLeadEntryNotifications({ tenantId, lead, adminEmail, adminPho
 
   const adminWaBody = `🔔 New Lead Alert!\nName: ${leadName}\nPhone: ${leadPhone}\nInquiry: ${leadInquiry}\nAI call scheduled in ${delayPhrase}.`;
 
-  const leadWaBody = `Hi ${leadName}! 👋 Thank you for your interest. Our AI assistant will call you within the next ${delayPhrase} to learn more about your requirements. Please keep your phone available.`;
+  const leadWaBody = `Our team at ${company} will call you shortly.`;
 
   const tasks = [
     sendEmail({

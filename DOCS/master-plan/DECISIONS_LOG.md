@@ -1,0 +1,17 @@
+# Implementation decisions
+
+Append-only. Locked product decisions stay in `DECISIONS.md`.
+
+## 2026-12-08
+
+- **DL-1.** Supabase MCP is connected and scoped to the existing project (`aqvuvalazacenuavdebd`). It cannot create a second project. P1 create/copy/cutover is `BLOCKED(manual:M2)` and `BLOCKED(manual:M3)`. The old project is read-only from this work. No migration will be applied to it.
+- **DL-2.** `pg_dump` and `psql` are not installed. `supabase` CLI is not installed. Docker and Vercel CLI are installed. Schema inventory uses read-only catalog queries, not a dump.
+- **DL-3.** Live `calls` is 16 rows and `call_queue` is 1 row (MCP `list_tables`, 2026-12-08). The ~118k failed rows are already gone (migration `acme_failed_call_backup_20261115` is in `supabase_migrations.schema_migrations`). Copy rules still exclude `status = failed`.
+- **DL-4.** Live migrations include every file in `backend/migrations/` plus two that are not in git: `acme_failed_call_backup_20261115`, `index_fk_call_id_columns`. Repo migrations were not missing in production.
+- **DL-5.** Extensions on the live DB: `plpgsql`, `pgcrypto`, `uuid-ossp`, `pg_stat_statements`, `pg_trgm`, `vector` (schema `extensions`), `supabase_vault`. `pg_cron` and `pg_net` are not installed. They are for the new Mumbai project only.
+- **DL-6.** Pool size moves from hardcoded `max: 2` to env `PG_POOL_MAX` default 4 (inside 3–5) and `PG_IDLE_TIMEOUT_MS` default 10000. Transaction-mode pooler remains a connection-string concern (`DATABASE_URL` port 6543), documented in `ENV_MIGRATION.md`. Not cut over.
+- **DL-7.** Circuit breaker state lives in `platform_settings` key `circuit_breaker` so no new table is required for the hot path. New tables are still added where the plan names them (`phone_numbers`, `usage_events`, `usage_daily`, `outbound_messages`, `support_reports`, `project_managers`).
+- **DL-8.** `VOICE_CONTRACT_VERSION` integer is `1` on both sides.
+- **DL-9.** Eval bench runs text-mode. If `OPENAI_API_KEY` is absent, the suite is written and a dry structural check runs; live model runs are logged in `KNOWN_ISSUES.md` rather than calling a vendor with no key.
+- **DL-10.** Browser voice demo and in-CRM voice stay behind a default-off flag if a safe browser transport cannot be finished in this pass. Text sandbox is the shipped path.
+- **DL-11.** Landing visual theme (colors, existing CSS variables) is not replaced. New sections use the same tokens.

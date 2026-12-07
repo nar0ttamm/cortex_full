@@ -55,8 +55,9 @@ async function migrateLegacyScheduledLeads() {
 /**
  * Consumes the call_queue table and fires outbound calls via the voice service.
  *
- * Idempotency: uses SELECT FOR UPDATE SKIP LOCKED inside a transaction so
- * concurrent cron invocations never double-process the same row.
+ * Idempotency: a conditional UPDATE claims a row only while it is still
+ * queued or retry_scheduled. That is not SELECT FOR UPDATE SKIP LOCKED.
+ * Concurrent workers that lose the update skip the row.
  *
  * Retry eligibility: controlled by canAttemptLead (max 2 per day).
  */
@@ -253,9 +254,54 @@ async function renewCalendarChannels(_req, res) {
 router.get('/internal/calendar-renew', verifyCronSecret, renewCalendarChannels);
 router.post('/internal/calendar-renew', verifyCronSecret, renewCalendarChannels);
 
-// GET/POST /v1/internal/queue-worker — Vercel Cron: * * * * * (every minute)
+// GET/POST /v1/internal/queue-worker — production schedule is pg_cron every minute on the Mumbai project.
+// The Vercel cron in vercel.json is daily and is not the worker. The worker still no-ops unless CALL_QUEUE_ENABLED is exactly true.
 router.get('/internal/queue-worker', verifyCronSecret, processQueueWorker);
 router.post('/internal/queue-worker', verifyCronSecret, processQueueWorker);
+
+async function runStuckCallCleanup() {
+  const maxCall = parseInt(process.env.MAX_CALL_DURATION_S || '300', 10);
+  const initiating = await db.query(
+    `UPDATE calls SET status = 'failed', outcome = 'technical_failure', error_message = 'stuck initiating', ended_at = NOW(), updated_at = NOW()
+     WHERE status = 'initiating' AND created_at < NOW() - INTERVAL '2 minutes'
+     RETURNING id, phone, tenant_id`
+  );
+  const lost = await db.query(
+    `UPDATE calls SET status = 'ended', outcome = 'lost_connection', error_message = 'stuck active call', ended_at = NOW(), updated_at = NOW()
+     WHERE status IN ('dialing','ringing','answered','active')
+       AND COALESCE(started_at, created_at) < NOW() - ($1 * INTERVAL '1 second')
+     RETURNING id, phone, tenant_id`,
+    [maxCall + 120]
+  );
+  const phones = [...initiating.rows, ...lost.rows].map((r) => r.phone).filter(Boolean);
+  if (phones.length) {
+    await db.query(
+      `DELETE FROM contact_locks WHERE phone = ANY($1::text[])`,
+      [phones]
+    ).catch(() => {});
+  }
+  return { initiating: initiating.rowCount, lost_connection: lost.rowCount };
+}
+
+async function runQueueRetention() {
+  const removed = await db.query(
+    `DELETE FROM call_queue
+     WHERE status IN ('failed', 'cancelled')
+       AND updated_at < NOW() - INTERVAL '30 days'`
+  );
+  return { deleted: removed.rowCount };
+}
+
+const processStuck = asyncHandler(async (_req, res) => {
+  res.json({ status: 'ok', ...(await runStuckCallCleanup()) });
+});
+const processRetention = asyncHandler(async (_req, res) => {
+  res.json({ status: 'ok', ...(await runQueueRetention()) });
+});
+router.get('/internal/stuck-calls', verifyCronSecret, processStuck);
+router.post('/internal/stuck-calls', verifyCronSecret, processStuck);
+router.get('/internal/retention', verifyCronSecret, processRetention);
+router.post('/internal/retention', verifyCronSecret, processRetention);
 
 module.exports = router;
 module.exports.runQueueWorker = runQueueWorker;

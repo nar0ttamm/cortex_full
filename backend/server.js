@@ -17,12 +17,21 @@ const { rateLimit, clientIp } = require('./middleware/rateLimit');
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
 const allowedOrigins = [config.crmUrl, 'https://www.cortexflow.in', 'https://cortexflow.in']
+  .concat(String(process.env.CORS_ORIGINS || '').split(','))
+  .map((s) => s.trim())
   .filter(Boolean);
+function originAllowed(origin) {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  const suffix = String(process.env.CORS_PREVIEW_SUFFIX || '').trim();
+  if (suffix && origin.startsWith('https://') && origin.endsWith(suffix)) return true;
+  if (process.env.VERCEL_URL && origin === `https://${process.env.VERCEL_URL}`) return true;
+  if (process.env.NODE_ENV !== 'production') return true;
+  return false;
+}
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin) return cb(null, true);
-    if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) return cb(null, true);
-    if (process.env.NODE_ENV !== 'production') return cb(null, true);
+    if (originAllowed(origin)) return cb(null, true);
     return cb(null, false);
   },
   allowedHeaders: [
@@ -150,7 +159,7 @@ if (require.main === module) {
   app.listen(config.port, () => {
     console.log(`✓ Backend API running on port ${config.port}`);
     console.log(`✓ Health check: http://localhost:${config.port}/health`);
-    console.log(`✓ Calling mode: ${config.callingMode}`);
+    console.log('✓ Queue dials only when CALL_QUEUE_ENABLED is exactly true');
   });
 
   // Start local cron jobs (replaced by Vercel Cron in production)

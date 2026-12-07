@@ -1,0 +1,31 @@
+# Final report
+
+Branch `master-build`. Started from `651b9a7` on `main`. The old Supabase project was read and not written. `CALL_QUEUE_ENABLED` was not set. No phone call, WhatsApp, or email was sent.
+
+## Done
+
+- Plan documents, locked decisions, manual steps, decisions log, progress, known issues.
+- `evals/scenarios/scenarios.json`: 33 scenarios, extracted from the prompt.
+- Offline eval harness (`python evals/run_eval.py`, exit 0). Live model runs were not executed because `OPENAI_API_KEY` is not set. Baseline report: `evals/reports/baseline/summary.md`.
+- Agent prompt composer: the denial lines are gone. The honesty rule is present. Industry module keeps 2BHK questions off non-real-estate briefs. `company_instructions` is included. Pytest: 11 passed in `pipecat-server/tests`.
+- Machine, voicemail, and unreachable classifiers. Speech normalizer and grounding guard modules.
+- Voice `/health` no longer returns the phone number. It returns contract, build SHA, ready, draining, active calls. `POST /voice/prepare` and `POST /voice/drain` exist.
+- Dockerfile. `deploy.sh` was not removed. Deploy workflow is `workflow_dispatch` only.
+- API: `CALLING_MODE` removed. Outside-window dials need `confirm_outside_window` and write an audit row. The lead page asks before retrying. Circuit breaker with tests. Stuck-call and retention endpoints. Only `queued` and `retry_scheduled` are dialable (test). Trial is 7 days. Trial user limit is 25. Billing shows “Contact us to start” when Razorpay is not configured. Secrets compared with `timingSafeEqual`. CORS no longer allows every `*.vercel.app`. Missing role on user create fails closed. Emergency stop requires the text `STOP CALLING`. Conversion query uses the same lead visibility as the rest of the lead API. Pre-call WhatsApp line is “Our team at {company} will call you shortly”. Pool default is 4 connections and a 10 second idle timeout.
+- Backend tests: 88 passed.
+- Inventory of the live database in `DOCS/operations/SCHEMA_INVENTORY.md`. The 118k failed rows are already gone. Additive migration file is not applied anywhere.
+
+## Not done
+
+P1 create, copy, and cutover. `pg_cron` installation. Full P4 booking and WhatsApp automation. P5 hierarchy UI and username login. P6 performance endpoint and seed. P7 navigation rebuild. P8 alerts and PWA. P9 `/admin`. P10 try-the-agent. P11 landing and legal pages. A live 3-run eval. These are listed in `DOCS/product/KNOWN_GAPS.md` and left unchecked in `PLAN.md`.
+
+## Still blocked on you
+
+M1 through M14 in `DOCS/master-plan/MANUAL_STEPS.md`. Nothing in that list was completed by this session except that the Supabase MCP was already connected to the current project (read-only use).
+
+## Checks
+
+- `node --test tests/*.test.js` in `backend`: 88 passed.
+- `python -m pytest tests -q` in `pipecat-server`: 11 passed (run during the voice change).
+- CRM `tsc` was not run in this session.
+- No production env change. No merge to `main`.
