@@ -6,7 +6,7 @@ const { VALID_STATUSES, STATUS_TRANSITIONS, getLeadById, getLeadByPhone, mergeLe
 const { sendLeadEntryNotifications, getAdminContact } = require('../services/notificationService');
 const { enqueueCall } = require('../services/callQueueService');
 const { resolveProject } = require('../services/projectResolver');
-const { seesAllLeads, canViewLead, visibilitySql } = require('../services/leadAccess');
+const { seesAllLeads, canViewLead, visibilitySql, hierarchyVisibilitySql } = require('../services/leadAccess');
 const { isAllowedLeadStatus } = require('../services/leadStatuses');
 const { parseCsv, leadFromCsvRow } = require('../services/csvParse');
 const { buildTimeline } = require('../services/leadTimeline');
@@ -570,7 +570,7 @@ router.get('/analytics/conversion', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId || req.query.tenantId;
   if (!tenantId) return res.status(400).json({ error: 'tenantId required' });
 
-  const vis = visibilitySql('l', req.role, 2);
+  const vis = hierarchyVisibilitySql('l', req.role, 2);
   const leads = await db.query(
     `${LEAD_SELECT} WHERE l.tenant_id = $1${vis.sql}`,
     vis.sql ? [tenantId, req.userId || null] : [tenantId]

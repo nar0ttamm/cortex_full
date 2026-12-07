@@ -198,7 +198,8 @@ export default function AppointmentsPage() {
       if (view === 'cancelled') return a.status === 'cancelled';
       if (a.status === 'cancelled') return false;
       const t = new Date(a.scheduled_at).getTime();
-      return view === 'upcoming' ? t >= now - 3600000 && a.status !== 'completed' : t < now - 3600000 || a.status === 'completed';
+      const closed = a.status === 'completed' || a.status === 'no_show';
+      return view === 'upcoming' ? t >= now - 3600000 && !closed : t < now - 3600000 || closed;
     })
     .sort((x, y) => (view === 'upcoming' ? 1 : -1) * (new Date(x.scheduled_at).getTime() - new Date(y.scheduled_at).getTime())), [items, view, now]);
 

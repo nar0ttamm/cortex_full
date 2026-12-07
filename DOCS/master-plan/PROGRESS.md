@@ -18,5 +18,6 @@ Branch: `master-build`.
 | P3.1–P3.2 | partial | Composer, classifiers, offline bench. No live model runs. |
 | P3.3 | not done | Needs an API key and the three tune loops. |
 | P4.2–P4.7 | partial | Slot tools, visit confirm / no-show, show-up rate, reminders queued from the appointments table, outcome messages queued and not sent, new-enquiries campaign created off. Meta approval and a connected WhatsApp account are still required before anything is delivered. |
-| P4–P11 | not done | See `KNOWN_GAPS.md`. |
+| P5 visibility | partial | Conversion uses hierarchy SQL. Workspaces with no project managers keep the previous executive rule. |
+| P4–P11 | partial | Navigation rebuild, PWA, `/admin`, landing legal pages, and the live eval are still open. See `KNOWN_GAPS.md`. |
 | P12 | done as a status report | Checklist and runbook written. Product work above is incomplete. |
