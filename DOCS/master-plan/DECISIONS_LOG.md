@@ -6,6 +6,8 @@ Append-only. Locked product decisions stay in `DECISIONS.md`.
 
 - **DL-16.** Copied eligible rows from the old database into Mumbai with a read-only select. Failed calls and rows that pointed at them were left out. Storage had no objects. Production Vercel variables were not changed.
 
+- **DL-17.** Production cutover on 2026-12-08. `DATABASE_URL` (transaction pooler, port 6543), `SUPABASE_URL`, the CRM public URL and anon key, and the service role on `cortex-backend-api` and `crm` now point at Mumbai (`adtatglfqutaqrbkxwcm`). Redeployed the existing production commit `72cf12c` for both projects (region `bom1`). Did not deploy `master-build` and did not set `CALL_QUEUE_ENABLED`. Landing has no environment variables. Auth site URL is `https://crm.cortexflow.in`. Redirect allow list: `https://crm.cortexflow.in/**`, `http://localhost:3000/**`, `https://*.vercel.app/**`. Confirm email is on and the email provider is enabled. Custom SMTP and account MFA were not changed. The service-role file and the database password file were deleted from the machine after the check. Auth admin listed 9 users, 7 confirmed.
+
 ## 2026-12-08 continuation
 
 - **DL-12.** Live Supabase MCP returned `https://aqvuvalazacenuavdebd.supabase.co`. That is the old project. No SQL was sent to it in this session. `.cursor/mcp.json` now requests `adtatglfqutaqrbkxwcm`. The running MCP process does not reload from that file by itself.

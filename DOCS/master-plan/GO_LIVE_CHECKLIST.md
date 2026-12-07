@@ -2,11 +2,11 @@
 
 Do not merge `master-build` until the items you own below are done. Calling stays off until you set `CALL_QUEUE_ENABLED` yourself, after a real-phone test day.
 
-- [ ] M2 Mumbai project exists and the MCP points at it.
-- [ ] M3 copy finished. Parity: row counts match except excluded `failed` calls (there are almost none left on the old project).
-- [ ] M4 auth URLs, SMTP, and MFA. Service role rotated after cutover.
-- [ ] M14 production env vars point at the pooler (port 6543) only after parity. `/health` is healthy. `x-vercel-id` contains `bom1`.
-- [ ] `CALL_QUEUE_ENABLED` is still unset. `DEMO_CALLS_ENABLED` is unset.
+- [x] M2 Mumbai project exists and the MCP points at it.
+- [x] M3 copy finished. Parity: row counts match except excluded `failed` calls (there are almost none left on the old project).
+- [ ] M4 auth URLs are set. Confirm email is on. Custom SMTP and account MFA are still open.
+- [x] M14 production env vars point at the pooler (port 6543). `/health` is healthy. `x-vercel-id` contains `bom1`. Production code is still `72cf12c` on `main`.
+- [x] `CALL_QUEUE_ENABLED` is still unset. `DEMO_CALLS_ENABLED` is unset. Health reports both disabled.
 - [ ] `pg_cron` and `pg_net` enabled. Vault secret `cron_secret` created. The four schedules in `20261208_master_build.sql` uncommented and checked with `SELECT * FROM cron.job`.
 - [ ] M5 and M6. Voice `/health` shows contract `1`, `ready: true`, no phone number. `deploy.sh` still reaches the VM.
 - [ ] M7 templates approved or explicitly deferred.

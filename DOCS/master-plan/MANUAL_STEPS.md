@@ -163,7 +163,9 @@ Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:support@co
 
 ## M14. Point production at Mumbai
 
-**Why.** Only after a parity check passes. Until then, production stays on the current database.
+**Status.** Done on 2026-12-08 for `cortex-backend-api` and `crm`. `landing` has no environment variables and no Supabase client. Production was redeployed from the existing commit `72cf12c`. `GET /health` returned healthy, database connected, region `bom1`, automatic calling disabled, demo calls disabled. CRM `/login` returned 200 from `bom1` and the client bundle names the Mumbai project. Rollback: put the previous connection string and keys back, then redeploy. Do not paste them here.
+
+**Why.** Only after a parity check passes. That check passed, and production now uses Mumbai.
 
 **Clicks.** If the agent cannot set secrets: Vercel → each of `cortex-backend-api`, `crm`, `landing` → Production → set `DATABASE_URL` to the Mumbai transaction pooler (port 6543), plus the new Supabase URL and keys. Redeploy the existing production deployment. Confirm `GET /health` and that `x-vercel-id` contains `bom1`. Rollback is putting the old values back and redeploying.
 
