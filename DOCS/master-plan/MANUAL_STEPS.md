@@ -163,10 +163,23 @@ Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:support@co
 
 ## M14. Point production at Mumbai
 
-**Status.** Done on 2026-12-08 for `cortex-backend-api` and `crm`. `landing` has no environment variables and no Supabase client. Production was redeployed from the existing commit `72cf12c`. `GET /health` returned healthy, database connected, region `bom1`, automatic calling disabled, demo calls disabled. CRM `/login` returned 200 from `bom1` and the client bundle names the Mumbai project. Rollback: put the previous connection string and keys back, then redeploy. Do not paste them here.
+**Status.** Done on 2026-12-08 for `cortex-backend-api` and `crm`. Landing now has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_BACKEND_URL` for platform admin at `https://cortexflow.in/admin`. Calling and demo calls stay disabled.
 
 **Why.** Only after a parity check passes. That check passed, and production now uses Mumbai.
 
 **Clicks.** If the agent cannot set secrets: Vercel → each of `cortex-backend-api`, `crm`, `landing` → Production → set `DATABASE_URL` to the Mumbai transaction pooler (port 6543), plus the new Supabase URL and keys. Redeploy the existing production deployment. Confirm `GET /health` and that `x-vercel-id` contains `bom1`. Rollback is putting the old values back and redeploying.
 
 **Tell the agent.** “M14 done” only after parity. If you have not created M2, do not do M14.
+
+## M17. Supabase Auth URLs for landing admin
+
+**Why.** Platform admin lives on `cortexflow.in/admin` and uses the same Mumbai Supabase project as the CRM. Redirect allow-list must include the marketing host.
+
+**Clicks.** Supabase → Authentication → URL configuration → Redirect URLs. Add:
+- `https://cortexflow.in/**`
+- `https://www.cortexflow.in/**`
+- `http://localhost:3000/**` (landing local)
+
+Site URL can stay `https://crm.cortexflow.in`. Confirm backend `PLATFORM_ADMIN_EMAILS` includes your operator email.
+
+**Tell the agent.** “M17 done.”

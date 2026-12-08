@@ -1,14 +1,18 @@
 import Link from "next/link";
+import { AgentOrbitVisual } from "./components/AgentOrbitVisual";
 import { BookDemoButton } from "./components/BookDemoButton";
 import { FaqAccordion } from "./components/FaqAccordion";
+import { FeatureBento } from "./components/FeatureBento";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { HeroBackground } from "./components/HeroBackground";
-import { HeroVisual } from "./components/HeroVisual";
 import { HowItWorks } from "./components/HowItWorks";
 import { IndustryGallery } from "./components/IndustryGallery";
 import { LanguagesSection } from "./components/LanguagesSection";
 import { LeadCallVisitFlow } from "./components/LeadCallVisitFlow";
+import { MetricsStrip } from "./components/MetricsStrip";
+import { PipelineInfographic } from "./components/PipelineInfographic";
+import { PricingCarousel } from "./components/PricingCarousel";
 import { ScrollReveal } from "./components/ScrollReveal";
 import { SectionReveal } from "./components/SectionReveal";
 import { SecuritySection } from "./components/SecuritySection";
@@ -64,8 +68,8 @@ export default function Home() {
                 </p>
               </ScrollReveal>
               <ScrollReveal delay={60}>
-                <h1 className="mt-5 font-serif text-[2.6rem] leading-[1.05] tracking-tight sm:text-5xl md:text-6xl lg:text-[4.2rem]">
-                  The sales floor that
+                <h1 className="mt-5 font-serif text-[2.6rem] leading-[1.05] tracking-tight sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+                  The agentic sales floor that
                   <span className="italic text-[var(--accent)]"> never clocks out.</span>
                 </h1>
               </ScrollReveal>
@@ -98,8 +102,14 @@ export default function Home() {
               </ScrollReveal>
             </div>
             <ScrollReveal delay={80}>
-              <HeroVisual />
+              <AgentOrbitVisual />
             </ScrollReveal>
+          </div>
+        </section>
+
+        <section className="px-4 pb-10 md:px-6">
+          <div className="container-page">
+            <MetricsStrip />
           </div>
         </section>
 
@@ -107,6 +117,20 @@ export default function Home() {
           <div className="container-page">
             <LeadCallVisitFlow />
           </div>
+        </section>
+
+        <section id="product" className="px-4 py-16 md:px-6 md:py-24">
+          <SectionReveal>
+            <div className="container-page">
+              <p className="eyebrow">Product</p>
+              <h2 className="mt-3 max-w-3xl font-serif text-4xl leading-tight md:text-5xl">
+                Calling, context, and conversion <span className="italic text-[var(--accent)]">in one composition.</span>
+              </h2>
+              <div className="mt-10">
+                <FeatureBento />
+              </div>
+            </div>
+          </SectionReveal>
         </section>
 
         <section id="how-it-works" className="px-4 py-16 md:px-6 md:py-24">
@@ -119,6 +143,14 @@ export default function Home() {
               <div className="mt-10">
                 <HowItWorks />
               </div>
+            </div>
+          </SectionReveal>
+        </section>
+
+        <section className="bg-[var(--bg-warm)] px-4 py-16 md:px-6 md:py-24">
+          <SectionReveal>
+            <div className="container-page">
+              <PipelineInfographic />
             </div>
           </SectionReveal>
         </section>
@@ -148,10 +180,25 @@ export default function Home() {
           </SectionReveal>
         </section>
 
-        <section id="security" className="px-4 py-16 md:px-6 md:py-24">
+        <section id="security" className="bg-[var(--bg-warm)] px-4 py-16 md:px-6 md:py-24">
           <SectionReveal>
             <div className="container-page">
               <SecuritySection />
+            </div>
+          </SectionReveal>
+        </section>
+
+        <section id="pricing" className="px-4 py-16 md:px-6 md:py-24">
+          <SectionReveal>
+            <div className="container-page">
+              <p className="eyebrow">Pricing</p>
+              <h2 className="mt-3 font-serif text-4xl md:text-5xl">
+                Simple on purpose. <span className="italic text-[var(--accent)]">Start on a trial.</span>
+              </h2>
+              <p className="mt-4 max-w-xl text-[var(--fg-muted)]">
+                Choose a workspace size. Numbers are confirmed during onboarding — no surprise SKUs.
+              </p>
+              <PricingCarousel />
             </div>
           </SectionReveal>
         </section>
@@ -178,26 +225,26 @@ export default function Home() {
 
         <section id="contact" className="px-4 pb-20 md:px-6">
           <SectionReveal>
-            <div className="container-page overflow-hidden rounded-[2rem] bg-[var(--accent)] px-6 py-12 text-white md:px-14 md:py-16">
+            <div className="container-page overflow-hidden rounded-[2rem] bg-[var(--bg-ink)] px-6 py-12 text-white md:px-14 md:py-16">
               <div className="grid items-center gap-8 md:grid-cols-[1.3fr_0.7fr]">
                 <div>
                   <h2 className="font-serif text-4xl leading-tight md:text-5xl">
                     Ready when the next lead lands.
                   </h2>
-                  <p className="mt-4 max-w-xl text-white/85">
-                    Try the agent on a fictional project, start a workspace, or ask the team for a walkthrough.
+                  <p className="mt-4 max-w-xl text-white/75">
+                    Try the agent, start a workspace, or write to the team for a custom rollout.
                   </p>
                 </div>
                 <div className="flex flex-col gap-3">
-                  <Link href="/try-agent" className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3.5 text-sm font-bold text-[var(--accent)]">
+                  <Link href="/try-agent" className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-6 py-3.5 text-sm font-bold text-white">
                     Try the agent
                   </Link>
-                  <Link href="/get-started" className="inline-flex items-center justify-center rounded-full border border-white/30 px-6 py-3.5 text-sm font-bold text-white">
+                  <Link href="/get-started" className="inline-flex items-center justify-center rounded-full border border-white/25 px-6 py-3.5 text-sm font-bold text-white">
                     Get started
                   </Link>
                   <a
                     href={`mailto:${CONTACT_EMAIL}`}
-                    className="inline-flex items-center justify-center rounded-full border border-white/30 px-6 py-3.5 text-sm font-bold text-white"
+                    className="inline-flex items-center justify-center rounded-full border border-white/25 px-6 py-3.5 text-sm font-bold text-white"
                   >
                     {CONTACT_EMAIL}
                   </a>

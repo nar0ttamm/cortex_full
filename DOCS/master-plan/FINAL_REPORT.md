@@ -44,5 +44,10 @@ Still **offline only**. `python evals/run_eval.py` validates prompt honesty rule
 - **P6.2:** `GET /v1/dashboard/summary`.
 - Backend tests: **106** passed. CRM `tsc` clean. Landing `next build` export succeeded.
 
+### Update — platform admin + landing polish
+- Pricing section restored with stronger cards; placeholder “fictional” copy cleaned; more hero/orbit/metrics visuals.
+- **Admin:** `https://cortexflow.in/admin` (landing) with Supabase auth. CRM `/admin` and `/platform` redirect out. Backend `GET /v1/platform/overview` added. Landing env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BACKEND_URL`.
+- Access: sign in with a Supabase user whose email is in backend `PLATFORM_ADMIN_EMAILS` (owner: `trinitxsolutions@gmail.com`). Add `https://cortexflow.in/**` to Supabase Auth redirect URLs if login cookies fail.
+
 ### Still open
-Google Cloud voice host, live eval tune loop, Turnstile voice demo ON, queue enabled, full P5 credentials/org-chart, full P8 notify channels, deep P9 cost metering, lawyer/native review.
+Google Cloud voice host, live eval tune loop, Turnstile voice demo ON, queue enabled, full P5 credentials/org-chart, full P8 notify channels, deep P9 cost metering / number inventory / support inbox UI, lawyer/native review.

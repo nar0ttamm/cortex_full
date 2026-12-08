@@ -7,10 +7,80 @@ const asyncHandler = require('../utils/asyncHandler');
 const { requirePlatformAdmin } = require('../middleware/access');
 const { getPlatformSettings, setPlatformSetting } = require('../services/platformSettings');
 const { audit } = require('../services/audit');
+const breakerStore = require('../services/breakerStore');
 
 const router = Router();
 
 router.use('/platform', requirePlatformAdmin);
+
+router.get('/platform/overview', asyncHandler(async (_req, res) => {
+  const settings = await getPlatformSettings({ fresh: true });
+  const breaker = breakerStore.get() || {};
+
+  const [queueR, tenantsR, demoR] = await Promise.all([
+    db.query(
+      `SELECT COUNT(*)::int AS size,
+              EXTRACT(EPOCH FROM (NOW() - MIN(created_at)))::int AS oldest_wait_seconds
+       FROM call_queue
+       WHERE status IN ('queued', 'retry_scheduled')`
+    ).catch(() => ({ rows: [{ size: 0, oldest_wait_seconds: null }] })),
+    db.query(
+      `SELECT t.id, t.name, t.plan, t.status, t.trial_ends_at,
+              (SELECT COUNT(*)::int FROM user_profiles up WHERE up.tenant_id = t.id AND up.is_active IS DISTINCT FROM false) AS users,
+              (SELECT COUNT(*)::int FROM leads l WHERE l.tenant_id = t.id) AS leads,
+              (SELECT COUNT(*)::int FROM calls c WHERE c.tenant_id = t.id) AS calls,
+              GREATEST(
+                t.created_at,
+                (SELECT MAX(c.created_at) FROM calls c WHERE c.tenant_id = t.id),
+                (SELECT MAX(l.created_at) FROM leads l WHERE l.tenant_id = t.id)
+              ) AS last_active
+       FROM tenants t
+       ORDER BY last_active DESC NULLS LAST
+       LIMIT 100`
+    ).catch(() => ({ rows: [] })),
+    db.query(
+      `SELECT
+         COUNT(*)::int AS requests_today,
+         COUNT(*) FILTER (WHERE call_triggered IS TRUE)::int AS calls_triggered_today
+       FROM demo_requests
+       WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata')
+         AT TIME ZONE 'Asia/Kolkata'`
+    ).catch(() => ({ rows: [{ requests_today: 0, calls_triggered_today: 0 }] })),
+  ]);
+
+  res.json({
+    health: {
+      status: 'healthy',
+      automatic_calling: process.env.CALL_QUEUE_ENABLED === 'true' ? 'enabled' : 'disabled',
+      demo_calls: process.env.DEMO_CALLS_ENABLED === 'true' ? 'enabled' : 'disabled',
+    },
+    queue: {
+      size: queueR.rows[0]?.size || 0,
+      oldest_wait_seconds: queueR.rows[0]?.oldest_wait_seconds ?? null,
+    },
+    breaker: {
+      open: Boolean(breaker.open),
+      paused_until: breaker.pausedUntil || null,
+      probe: Boolean(breaker.probe),
+    },
+    tenants: (tenantsR.rows || []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      plan: row.plan,
+      status: row.status,
+      trial_ends_at: row.trial_ends_at,
+      users: row.users || 0,
+      leads: row.leads || 0,
+      calls: row.calls || 0,
+      last_active: row.last_active,
+    })),
+    demo: {
+      requests_today: demoR.rows[0]?.requests_today || 0,
+      calls_triggered_today: demoR.rows[0]?.calls_triggered_today || 0,
+    },
+    settings,
+  });
+}));
 
 router.get('/platform/settings', asyncHandler(async (_req, res) => {
   res.json({ settings: await getPlatformSettings({ fresh: true }) });

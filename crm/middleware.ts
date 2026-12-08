@@ -43,8 +43,13 @@ function isAuthPage(pathname: string): boolean {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname === '/platform' || pathname.startsWith('/platform/')) {
-    return NextResponse.redirect(new URL('/admin', request.url));
+  if (
+    pathname === '/platform' ||
+    pathname.startsWith('/platform/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/')
+  ) {
+    return NextResponse.redirect('https://cortexflow.in/admin');
   }
   if (pathname === '/site-visits' || pathname.startsWith('/site-visits/')) {
     return NextResponse.redirect(new URL('/appointments', request.url));

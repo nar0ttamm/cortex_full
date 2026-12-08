@@ -7,11 +7,12 @@ export const SITE_URL = "https://cortexflow.in";
 export const BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL || "https://cortex-backend-api.vercel.app").replace(/\/$/, "");
 
 export const NAV_LINKS = [
+  { label: "Product", href: "/#product" },
   { label: "How it works", href: "/#how-it-works" },
   { label: "Languages", href: "/#languages" },
+  { label: "Pricing", href: "/#pricing" },
   { label: "Try the agent", href: "/try-agent" },
   { label: "FAQ", href: "/#faq" },
-  { label: "Resources", href: "/resources" },
 ] as const;
 
 export const FAQS = [
@@ -38,6 +39,6 @@ export const FAQS = [
   {
     id: "05",
     q: "Can I try the agent before signing up?",
-    a: "Yes. Open Try the agent on this site. Voice demo stays off until the platform turns it on; when voice is off you get a text chat against a fictional sample project that never touches real tenant data.",
+    a: "Yes. Open Try the agent on this site for a sample conversation. Browser voice stays off until the platform turns it on.",
   },
 ] as const;

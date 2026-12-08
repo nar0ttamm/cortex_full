@@ -16,7 +16,7 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-type NavItem = { href: string; label: string; icon: ReactNode; badge?: boolean; match?: string[] };
+type NavItem = { href: string; label: string; icon: ReactNode; badge?: boolean; match?: string[]; external?: boolean };
 type NavGroup = { label: string; items: NavItem[] };
 
 const home: NavItem = { href: '/', label: 'Home', icon: <Icon><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></Icon> };
@@ -26,7 +26,7 @@ const projects: NavItem = { href: '/projects', label: 'Projects', icon: <Icon><p
 const campaigns: NavItem = { href: '/campaigns', label: 'Campaigns', icon: <Icon><path d="M4 6h16M4 12h10M4 18h7" /></Icon> };
 const calls: NavItem = { href: '/calls', label: 'Calls', icon: <Icon><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></Icon> };
 const messages: NavItem = { href: '/communications', label: 'Messages', icon: <Icon><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></Icon> };
-const platformAdmin: NavItem = { href: '/admin', label: 'Platform admin', match: ['/admin', '/platform'], icon: <Icon><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></Icon> };
+const platformAdmin: NavItem = { href: 'https://cortexflow.in/admin', label: 'Platform admin', external: true, icon: <Icon><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></Icon> };
 const agent: NavItem = { href: '/agent', label: 'AI agent', match: ['/agent', '/knowledge', '/try-agent'], icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> };
 const visits: NavItem = { href: '/appointments', label: 'Site visits', icon: <Icon><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon> };
 const settings: NavItem = { href: '/settings', label: 'Settings', match: ['/settings', '/integrations', '/team', '/usage', '/billing'], icon: <Icon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></Icon> };
@@ -152,22 +152,29 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
     : 'CF';
 
   const renderItem = (item: NavItem) => {
-    const matches = item.match || [item.href];
+    const matches = item.match || (item.external ? [] : [item.href]);
     const isActive = matches.some((href) => (href === '/' ? pathname === '/' : pathname.startsWith(href)));
     const showBadge = item.badge && badge > 0;
+    const className = `relative flex items-center gap-3 rounded-xl transition-colors duration-150 ${
+      collapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2'
+    } ${
+      isActive
+        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+        : 'text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]'
+    }`;
     return (
       <li key={item.href} className="group/item relative">
+        {item.external ? (
+          <a href={item.href} target="_blank" rel="noopener noreferrer" onClick={onClose} className={className}>
+            <span className="relative">{item.icon}</span>
+            {!collapsed && <span className="flex-1 text-sm font-medium leading-none">{item.label}</span>}
+          </a>
+        ) : (
         <Link
           href={item.href}
           onClick={onClose}
           aria-current={isActive ? 'page' : undefined}
-          className={`relative flex items-center gap-3 rounded-xl transition-colors duration-150 ${
-            collapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2'
-          } ${
-            isActive
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-              : 'text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]'
-          }`}
+          className={className}
         >
           <span className="relative">
             {item.icon}
@@ -182,6 +189,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
             </span>
           )}
         </Link>
+        )}
         {collapsed && (
           <div className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover/item:opacity-100">
             <div className="whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--bg-ink)] px-2.5 py-1.5 text-xs font-medium text-[var(--bg)] shadow-lg">

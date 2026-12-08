@@ -28,7 +28,7 @@ export default function TryAgentPage() {
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
-      text: "Namaste — main Aisha hun Orchid Realty se. Yeh ek fictional demo project hai. Orchid Heights ke baare mein poochhiye.",
+      text: "Namaste — main Aisha hun Orchid Realty se. Yeh ek sample demo project hai. Orchid Heights ke baare mein poochhiye.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -42,7 +42,7 @@ export default function TryAgentPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!cancelled && data) setStatus(data as DemoStatus);
-        else if (!cancelled) setStatus({ enabled: false, voice_enabled: false, chat_enabled: true, reason: "status unavailable; text uses local fictional replies" });
+        else if (!cancelled) setStatus({ enabled: false, voice_enabled: false, chat_enabled: true, reason: "status unavailable; text uses local sample replies" });
       })
       .catch(() => {
         if (!cancelled) setStatus({ enabled: false, voice_enabled: false, chat_enabled: true, reason: "offline fallback" });
@@ -105,10 +105,10 @@ export default function TryAgentPage() {
       <main className="container-page px-4 pb-20 pt-28 md:px-6">
         <p className="eyebrow">Try the agent</p>
         <h1 className="mt-3 max-w-3xl font-serif text-4xl leading-tight md:text-5xl">
-          Talk to Aisha on a <span className="italic text-[var(--accent)]">fictional project.</span>
+          Talk to Aisha on a <span className="italic text-[var(--accent)]">sample project.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-[var(--fg-muted)]">
-          Orchid Heights is sample data only. Nothing here touches a real workspace. Voice stays off until the platform turns the landing demo on.
+          Orchid Heights is demo data only — nothing here touches a real workspace. Browser voice stays off until the platform turns it on.
         </p>
 
         <div className="mt-8 flex flex-wrap gap-2">
