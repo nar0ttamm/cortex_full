@@ -62,7 +62,7 @@ export default function ProjectsPage() {
     <AppShell title="Projects">
       <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5">
         <div className="cf-card p-5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-muted)]">Campaigns</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-muted)]">Projects</p>
           <h2 className="mt-1 font-serif text-xl text-[var(--fg)]">Projects the AI can sell</h2>
           <p className="mt-2 text-sm text-[var(--fg-muted)] leading-relaxed">
             A project is a listing, batch, or campaign. Assign a team so the right people own it. Leads imported later can be tagged to a project so the caller uses the right knowledge base.

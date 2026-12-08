@@ -44,7 +44,7 @@ function ScheduledCallCountdownInner({
   if (remainSec <= 0) {
     if (compact) {
       return (
-        <span className={`text-[11px] font-medium text-amber-600 dark:text-amber-400 ${className}`}>Starting…</span>
+        <span className={`whitespace-nowrap text-[11px] font-medium text-amber-600 dark:text-amber-400 ${className}`}>Starting</span>
       );
     }
     return (

@@ -90,11 +90,15 @@ export function AppShell({ children, title, actions }: Props) {
                   New project
                 </button>
               )}
-              {actions}
               <ThemeToggle />
             </div>
           </div>
         </header>
+        {actions && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 lg:px-5">
+            {actions}
+          </div>
+        )}
 
         <main className="flex-1 overflow-y-auto pb-16 lg:pb-0">
           {error && !workspace ? (

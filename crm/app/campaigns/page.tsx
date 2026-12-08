@@ -77,7 +77,7 @@ export default function CampaignsPage() {
           description="Each campaign freezes its audience at launch. Calls run on the server, inside 9:00–20:00 Monday–Saturday in the recipient's timezone, with at most 3 attempts."
           actions={canManage ? <button type="button" className="cf-btn-primary" onClick={() => setOpen(true)}>New campaign</button> : null}
         />
-        <Notice>Automatic dialing stays off until CALL_QUEUE_ENABLED is turned on. You can still draft, schedule, and review campaigns.</Notice>
+        <Notice>Automatic dialing is off. You can still draft, schedule, and review campaigns. Calls start only when you turn calling on.</Notice>
         {error && <ErrorState message={error} onRetry={() => void load()} />}
         {open && (
           <Section title="New campaign">

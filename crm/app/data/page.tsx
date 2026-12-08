@@ -174,7 +174,7 @@ export default function DataManagementPage() {
   const inputCls = "w-full px-4 py-2.5 border border-[var(--border)] rounded-xl focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]/40 transition-all text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none bg-[var(--bg-elevated)]";
 
   return (
-    <AppShell title="Data Management">
+    <AppShell title="Add leads">
       <div className="p-4 sm:p-6 lg:p-8 max-w-4xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {/* Import */}

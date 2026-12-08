@@ -67,7 +67,7 @@ export default function SettingsPage() {
         <PageHeader title="Settings" description="Workspace, site visits, people, and connections. The night and day switch stays in the top bar." />
         {saved && <Notice tone="success">Site visit hours saved.</Notice>}
         {error && <Notice tone="warn">{error}</Notice>}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 [&>*:last-child:nth-child(odd)]:sm:col-span-2">
           {LINKS.filter((item) => item.roles.includes(role)).map((item) => (
             <Link key={item.href} href={item.href} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 hover:bg-[var(--bg-warm)]">
               <p className="text-sm font-semibold text-[var(--fg)]">{item.label}</p>

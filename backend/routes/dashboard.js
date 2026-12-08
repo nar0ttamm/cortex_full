@@ -15,8 +15,10 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId;
   if (!tenantId) return res.status(403).json({ error: 'Tenant mismatch' });
   const seesAll = seesAllLeads(req.role);
-  const params = [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), seesAll, req.userId || null];
   const scopeSql = hierarchyVisibilitySql('l', req.role, 5).sql;
+  const params = scopeSql
+    ? [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), seesAll, req.userId || null]
+    : [tenantId, range.start.toISOString(), range.endExclusive.toISOString()];
   const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${scopeSql}`;
   const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${scopeSql}`;
   const visibleOnly = `l.tenant_id = $1${scopeSql}`;

@@ -25,8 +25,8 @@ export function PageHeader({
   eyebrow?: string;
 }) {
   return (
-    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-      <div className="min-w-0 xl:max-w-xl">
+    <div className="flex flex-col gap-4">
+      <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="font-serif text-3xl leading-tight text-[var(--fg)]">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-[var(--fg-muted)]">{description}</p>}
