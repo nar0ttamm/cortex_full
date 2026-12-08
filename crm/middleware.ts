@@ -19,8 +19,6 @@ const PROTECTED_PREFIXES = [
   '/campaigns',
   '/agent',
   '/knowledge',
-  '/platform',
-  '/admin',
   '/settings',
   '/leaderboard',
   '/try-agent',
@@ -49,7 +47,7 @@ export async function middleware(request: NextRequest) {
     pathname === '/admin' ||
     pathname.startsWith('/admin/')
   ) {
-    return NextResponse.redirect('https://cortexflow.in/admin');
+    return new NextResponse(null, { status: 404 });
   }
   if (pathname === '/site-visits' || pathname.startsWith('/site-visits/')) {
     return NextResponse.redirect(new URL('/appointments', request.url));

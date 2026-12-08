@@ -33,8 +33,8 @@ export function UseCases() {
     <div className="grid gap-4 md:grid-cols-2">
       {CASES.map((item, i) => (
         <ScrollReveal key={item.title} delay={i * 70}>
-          <article className="overflow-hidden rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)]">
-            <img src={item.image} alt="" className="h-40 w-full object-cover" />
+          <article className="panel overflow-hidden rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)]">
+            <img src={item.image} alt="" className="h-44 w-full object-cover" />
             <div className="flex gap-4 p-6">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg)] text-[var(--accent)]">
                 <item.icon className="h-5 w-5" />

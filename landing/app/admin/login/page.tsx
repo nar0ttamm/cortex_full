@@ -4,7 +4,6 @@ import Link from "next/link";
 import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
-import { CRM_URL } from "../../lib/site";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -43,7 +42,7 @@ function AdminLoginForm() {
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">CortexFlow platform</p>
       <h1 className="mt-2 font-serif text-3xl">Operator sign in</h1>
         <p className="mt-2 text-sm text-[var(--fg-muted)]">
-          Same email and password as the CRM. There is no separate admin password. Only emails listed in platform admin can use the controls.
+          Operator sign-in only. This screen is not part of the CRM and is not linked from it.
         </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <label className="block text-xs font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
@@ -59,14 +58,7 @@ function AdminLoginForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-      <p className="mt-5 text-sm text-[var(--fg-muted)]">
-        Forgot it?{" "}
-        <a className="font-semibold text-[var(--accent)]" href={`${CRM_URL}/reset-password`}>
-          Reset on the CRM
-        </a>
-        , then come back here.
-      </p>
-      <Link href="/" className="mt-3 inline-block text-sm font-semibold text-[var(--fg-muted)]">
+      <Link href="/" className="mt-5 inline-block text-sm font-semibold text-[var(--fg-muted)]">
         Back to site
       </Link>
     </div>

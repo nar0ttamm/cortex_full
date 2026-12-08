@@ -11,7 +11,7 @@ export function MetricsStrip() {
       {METRICS.map((m) => (
         <div
           key={m.label}
-          className="rounded-[1.4rem] border border-[var(--border)] bg-[var(--bg-elevated)]/90 px-4 py-5 shadow-[var(--shadow-sm)] backdrop-blur"
+          className="panel rounded-[1.4rem] border border-[var(--border)] bg-[var(--bg-elevated)]/90 px-4 py-5 shadow-[var(--shadow-sm)] backdrop-blur"
         >
           <p className="font-serif text-3xl text-[var(--fg)] md:text-4xl">{m.value}</p>
           <p className="mt-1 text-xs font-semibold text-[var(--fg-muted)]">{m.label}</p>

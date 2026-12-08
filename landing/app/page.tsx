@@ -225,8 +225,10 @@ export default function Home() {
 
         <section id="contact" className="px-4 pb-20 md:px-6">
           <SectionReveal>
-            <div className="container-page overflow-hidden rounded-[2rem] bg-[var(--bg-ink)] px-6 py-12 text-white md:px-14 md:py-16">
-              <div className="grid items-center gap-8 md:grid-cols-[1.3fr_0.7fr]">
+            <div className="container-page relative overflow-hidden rounded-[2rem] bg-[var(--bg-ink)] px-6 py-12 text-white md:px-14 md:py-16">
+              <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(226,75,27,0.55),transparent_68%)] blur-2xl" />
+              <div className="pointer-events-none absolute -bottom-20 left-10 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(26,107,99,0.45),transparent_68%)] blur-2xl" />
+              <div className="relative z-10 grid items-center gap-8 md:grid-cols-[1.3fr_0.7fr]">
                 <div>
                   <h2 className="font-serif text-4xl leading-tight md:text-5xl">
                     Ready when the next lead lands.

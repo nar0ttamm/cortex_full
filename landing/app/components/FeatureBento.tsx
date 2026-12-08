@@ -54,7 +54,7 @@ export function FeatureBento() {
     <div className="grid gap-4 md:grid-cols-6">
       {FEATURES.map((f, i) => (
         <ScrollReveal key={f.title} delay={i * 60} className={f.span}>
-          <article className="flex h-full flex-col rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-sm)]">
+          <article className="panel flex h-full flex-col rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-sm)]">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
               <f.icon className="h-5 w-5" />
             </div>

@@ -31,9 +31,10 @@ const STEPS = [
 export function HowItWorks() {
   return (
     <div className="relative grid gap-5 md:grid-cols-3">
+      <div className="pointer-events-none absolute left-[12%] right-[12%] top-[7.5rem] hidden h-px bg-[linear-gradient(90deg,transparent,var(--accent),var(--teal),transparent)] md:block" />
       {STEPS.map((step, i) => (
         <ScrollReveal key={step.n} delay={i * 90}>
-          <article className="relative h-full overflow-hidden rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-sm)]">
+          <article className="panel relative h-full overflow-hidden rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-sm)]">
             <img src={step.image} alt={`${step.title} — ${step.desc}`} className="h-36 w-full object-cover" />
             <div className="p-6">
               <div className="flex items-center justify-between">

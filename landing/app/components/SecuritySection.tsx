@@ -12,8 +12,8 @@ const POINTS = [
     body: "The automatic queue does not run until the owner flips the product switch. Manual dials still respect the calling window warning.",
   },
   {
-    title: "Platform admin privacy",
-    body: "CortexFlow’s owner console never shows lead names, phones, transcripts, or message bodies.",
+    title: "Owner console stays blind",
+    body: "The operator console never shows lead names, phones, transcripts, or message bodies.",
   },
 ] as const;
 
@@ -26,7 +26,7 @@ export function SecuritySection() {
       </h2>
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         {POINTS.map((point) => (
-          <article key={point.title} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-sm)]">
+          <article key={point.title} className="panel rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-sm)]">
             <h3 className="text-lg font-extrabold tracking-tight">{point.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-[var(--fg-muted)]">{point.body}</p>
           </article>

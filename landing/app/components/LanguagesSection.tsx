@@ -19,10 +19,11 @@ export function LanguagesSection() {
       </p>
       <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {LANGS.map((lang) => (
-          <li key={lang.code} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-sm)]">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">{lang.code}</p>
-            <p className="mt-2 text-lg font-extrabold tracking-tight">{lang.name}</p>
-            <p className="mt-1 text-sm text-[var(--fg-muted)]">{lang.note}</p>
+          <li key={lang.code} className="lang-card panel rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-sm)]">
+            <span className="lang-code" aria-hidden>{lang.code}</span>
+            <p className="relative text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">{lang.code}</p>
+            <p className="relative mt-2 text-lg font-extrabold tracking-tight">{lang.name}</p>
+            <p className="relative mt-1 text-sm text-[var(--fg-muted)]">{lang.note}</p>
           </li>
         ))}
       </ul>

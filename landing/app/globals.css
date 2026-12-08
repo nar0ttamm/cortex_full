@@ -343,6 +343,32 @@ body {
   background: linear-gradient(90deg, var(--accent) 0%, #f0a07c 100%);
 }
 
+.panel {
+  transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+}
+
+.panel:hover {
+  transform: translateY(-4px);
+  border-color: rgba(226, 75, 27, 0.28);
+  box-shadow: var(--shadow-md);
+}
+
+.lang-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.lang-card .lang-code {
+  position: absolute;
+  right: 0.6rem;
+  top: -0.4rem;
+  font-family: var(--font-instrument), Georgia, serif;
+  font-size: 4.5rem;
+  line-height: 1;
+  color: rgba(226, 75, 27, 0.12);
+  pointer-events: none;
+}
+
 .input-field {
   width: 100%;
   border-radius: 1rem;
@@ -375,7 +401,9 @@ body {
   .agent-orbit,
   .agent-upright,
   .agent-core-sphere,
-  .agent-core-pulse {
+  .agent-core-pulse,
+  .panel {
     animation: none !important;
   }
+  .panel:hover { transform: none; }
 }
