@@ -7,7 +7,8 @@ Out of scope by decision: DND checks, consent-field changes, new opt-out machine
 Still open, on purpose:
 
 - Google Cloud and the phone computer are not being updated. There is no credit to run a new machine, and the current phone computer is not in this Google account.
-- Live practice chat and the landing voice demo stay off so they do not spend AI or calling credit. Calling itself stays off.
+- Landing browser voice and CRM Test call / browser voice stay off (`LANDING_DEMO_ENABLED` / `CRM_SANDBOX_VOICE_ENABLED` not true). Text practice chat uses fictional/mocked replies with no LLM spend.
+- Calling itself stays off (`CALL_QUEUE_ENABLED` is not true).
 - Outcome WhatsApp rows are queued and never sent. Delivery waits on an approved template and a connected account.
 - The reminder timer is not turned on, because the older reminder path can still send a real WhatsApp message.
 - The live eval bench is not run. It needs a paid model key.

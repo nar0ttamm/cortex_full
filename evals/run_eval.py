@@ -97,6 +97,17 @@ def main() -> int:
     prompt = build_system_prompt("Rohan", brief)
     structural_errors = _prompt_global_checks(prompt)
 
+    scenario_structure_errors: list[str] = []
+    required_keys = ("id", "assertions")
+    for sc in scenarios:
+        sid = sc.get("id") or "<missing-id>"
+        for key in required_keys:
+            if key not in sc:
+                scenario_structure_errors.append(f"{sid}: missing {key}")
+        tools_expected = sc.get("tools_expected") or sc.get("expected_tools")
+        if tools_expected is not None and not isinstance(tools_expected, list):
+            scenario_structure_errors.append(f"{sid}: tools_expected must be a list")
+
     openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     live_mode = bool(openai_key)
 
@@ -108,9 +119,11 @@ def main() -> int:
         "gating_scenarios": gating_true,
         "informational_scenarios": gating_false,
         "live_runs_skipped": not live_mode,
+        "note": "Live simulator/judge loop stays off without spend; offline validates prompt + scenario JSON shape.",
         "structural_checks": {
-            "passed": len(structural_errors) == 0,
+            "passed": len(structural_errors) == 0 and len(scenario_structure_errors) == 0,
             "errors": structural_errors,
+            "scenario_structure_errors": scenario_structure_errors,
         },
         "scenario_ids": [s.get("id") for s in scenarios],
     }
@@ -143,13 +156,19 @@ def main() -> int:
             summary_lines.append(f"- FAIL: {err}")
     else:
         summary_lines.append("- PASS: global honesty and prompt shape checks.")
+    summary_lines.extend(["", "## Scenario JSON shape", ""])
+    if scenario_structure_errors:
+        for err in scenario_structure_errors:
+            summary_lines.append(f"- FAIL: {err}")
+    else:
+        summary_lines.append(f"- PASS: {len(scenarios)} selected scenarios have id + assertions.")
     if args.only:
         summary_lines.append(f"\nFiltered to scenario `{args.only}` ({len(scenarios)} row).")
 
     (REPORT_DIR / "summary.md").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
 
-    if structural_errors:
-        print("Structural errors:", structural_errors, file=sys.stderr)
+    if structural_errors or scenario_structure_errors:
+        print("Structural errors:", structural_errors or scenario_structure_errors, file=sys.stderr)
         return 1
 
     if not live_mode:

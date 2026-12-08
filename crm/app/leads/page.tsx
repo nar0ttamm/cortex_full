@@ -55,6 +55,7 @@ function LeadsPage() {
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
   const [editorOpen, setEditorOpen] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useState(false);
   const { canManage: canEditBoard } = useWorkspace();
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'status'>('newest');
   const [assignmentFilter, setAssignmentFilter] = useState('all');
@@ -78,6 +79,7 @@ function LeadsPage() {
     setProjectFilter(searchParams.get('project'));
     setNeedsProject(searchParams.get('needs_project') === '1');
     if (searchParams.get('view') === 'kanban') setViewMode('kanban');
+    if (searchParams.get('add') === '1') setShowAddMenu(true);
   }, [searchParams]);
 
   const [needsProject, setNeedsProject] = useState(false);
@@ -335,15 +337,16 @@ function LeadsPage() {
         {loading ? 'Loading...' : 'Refresh'}
       </button>
       {canEditBoard && (
-        <Link
-          href="/data"
+        <button
+          type="button"
+          onClick={() => setShowAddMenu(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
           Add leads
-        </Link>
+        </button>
       )}
     </>
   );
@@ -360,6 +363,19 @@ function LeadsPage() {
 
     return (
       <AppShell title="Leads" actions={actions}>
+        {showAddMenu && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setShowAddMenu(false)}>
+            <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+              <h2 className="text-lg font-semibold text-[var(--fg)]">Add leads</h2>
+              <p className="mt-1 text-sm text-[var(--fg-muted)]">Add one contact, import a CSV, or connect a lead source.</p>
+              <div className="mt-4 flex flex-col gap-2">
+                <Link href="/data" className="rounded-xl border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:bg-[var(--bg-warm)]" onClick={() => setShowAddMenu(false)}>Add one or import CSV</Link>
+                <Link href="/integrations" className="rounded-xl border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:bg-[var(--bg-warm)]" onClick={() => setShowAddMenu(false)}>Connect a source</Link>
+                <button type="button" className="cf-btn-secondary mt-1" onClick={() => setShowAddMenu(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
         <KanbanEditor
           open={editorOpen}
           onClose={() => setEditorOpen(false)}
@@ -480,6 +496,19 @@ function LeadsPage() {
 
   return (
     <AppShell title="Leads" actions={actions}>
+      {showAddMenu && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setShowAddMenu(false)}>
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-semibold text-[var(--fg)]">Add leads</h2>
+            <p className="mt-1 text-sm text-[var(--fg-muted)]">Add one contact, import a CSV, or connect a lead source.</p>
+            <div className="mt-4 flex flex-col gap-2">
+              <Link href="/data" className="rounded-xl border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:bg-[var(--bg-warm)]" onClick={() => setShowAddMenu(false)}>Add one or import CSV</Link>
+              <Link href="/integrations" className="rounded-xl border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:bg-[var(--bg-warm)]" onClick={() => setShowAddMenu(false)}>Connect a source</Link>
+              <button type="button" className="cf-btn-secondary mt-1" onClick={() => setShowAddMenu(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
       <KanbanEditor
         open={editorOpen}
         onClose={() => setEditorOpen(false)}

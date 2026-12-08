@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { Lead } from '@/types';
 import { AppShell } from '../../components/AppShell';
 import { fetchCallsForTenant, startAiCall, type CallRow } from '@/lib/callsApi';
@@ -83,7 +84,12 @@ function statusBadge(status: string) {
 
 export default function LeadDetailPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const leadId = params.id as string;
+  const initialTab = searchParams.get('tab') === 'conversation' ? 'conversation' : 'overview';
+  const [tab, setTab] = useState<'overview' | 'conversation'>(initialTab);
+  const [conversationItems, setConversationItems] = useState<{ id: string; channel: string; preview: string; at: string }[]>([]);
+  const [conversationError, setConversationError] = useState<string | null>(null);
   const { tenantId } = useTenantId();
   const leadCallsRef = useRef<CallRow[]>([]);
   const [lead, setLead] = useState<Lead | null>(null);
@@ -119,6 +125,32 @@ export default function LeadDetailPage() {
   useEffect(() => {
     if (leadId && tenantId) void fetchLeadCalls();
   }, [leadId, tenantId, fetchLeadCalls]);
+
+  useEffect(() => {
+    if (tab !== 'conversation') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+        const headers = await getBackendAuthHeaders();
+        const res = await fetch(`${API}/v1/communications/threads/${encodeURIComponent(leadId)}`, { headers, cache: 'no-store' });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || 'Could not load conversation');
+        const items = Array.isArray(body.items) ? body.items : [];
+        if (cancelled) return;
+        setConversationItems(items.slice(0, 40).map((item: { id?: string; channel?: string; message?: string; summary?: string; subject?: string; outcome?: string; created_at?: string }, index: number) => ({
+          id: String(item.id || index),
+          channel: String(item.channel || 'message'),
+          preview: String(item.message || item.summary || item.subject || item.outcome || '—'),
+          at: String(item.created_at || ''),
+        })));
+        setConversationError(null);
+      } catch (err: unknown) {
+        if (!cancelled) setConversationError(err instanceof Error ? err.message : 'Could not load conversation');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [tab, leadId]);
 
   // Background poll only while call is live — no spinner flash
   useEffect(() => {
@@ -309,6 +341,42 @@ export default function LeadDetailPage() {
   return (
     <AppShell title={lead.name || 'Lead'} actions={backAction}>
       <div className="p-4 sm:p-6 lg:p-8">
+        <div className="mb-4 flex flex-wrap gap-2">
+          {([
+            ['overview', 'Overview'],
+            ['conversation', 'Conversation'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${tab === id ? 'bg-[var(--accent)] text-white' : 'border border-[var(--border)] text-[var(--fg-muted)]'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'conversation' ? (
+          <div className={card}>
+            <SectionTitle label="Conversation" />
+            <p className="mb-4 text-sm text-[var(--fg-muted)]">WhatsApp, email, and call touches for this lead. Messages left the sidebar; they live here.</p>
+            {conversationError && <p className="text-sm text-red-600">{conversationError}</p>}
+            {!conversationError && conversationItems.length === 0 && (
+              <p className="text-sm text-[var(--fg-muted)]">No messages yet for this lead.</p>
+            )}
+            <ul className="space-y-3">
+              {conversationItems.map((item) => (
+                <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">{item.channel}{item.at ? ` · ${fmtIst(item.at)}` : ''}</p>
+                  <p className="mt-1 text-sm text-[var(--fg)]">{item.preview}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {tab === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
           {/* Left column */}
@@ -607,15 +675,16 @@ export default function LeadDetailPage() {
                   </div>
                 </div>
 
-                <Link
-                  href={`/communications?lead=${leadId}`}
-                  className="flex items-center justify-between px-4 py-3 bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-xl text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors group"
+                <button
+                  type="button"
+                  onClick={() => setTab('conversation')}
+                  className="flex w-full items-center justify-between rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--accent)]"
                 >
-                  Messages with this lead
-                  <svg className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  Open conversation tab
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
-                </Link>
+                </button>
               </div>
             </div>
 
@@ -631,6 +700,7 @@ export default function LeadDetailPage() {
             )}
           </div>
         </div>
+        ) : null}
       </div>
     </AppShell>
   );

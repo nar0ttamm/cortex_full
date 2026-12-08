@@ -64,6 +64,9 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
   if (!page) notFound();
   return (
     <main className="container-page py-16">
+      <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-medium text-[var(--fg)]">
+        Draft pending legal review. This is not legal advice.
+      </p>
       <h1 className="mt-8 font-serif text-4xl">{page.title}</h1>
       <div className="mt-6 max-w-2xl space-y-4 text-sm leading-relaxed text-[var(--fg-muted)]">
         {page.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}

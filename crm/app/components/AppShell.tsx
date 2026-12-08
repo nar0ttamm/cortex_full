@@ -9,6 +9,8 @@ import { NotificationToast } from './NotificationToast';
 import { ProjectWizard } from './ProjectWizard';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
+import { Walkthrough } from './Walkthrough';
+import { InstallPrompt } from './InstallPrompt';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 
 type Props = {
@@ -128,6 +130,8 @@ export function AppShell({ children, title, actions }: Props) {
         <button type="button" onClick={() => setMobileOpen(true)} className="flex-1 py-3 text-center text-[11px] font-semibold text-[var(--fg-muted)]">More</button>
       </nav>
       <NotificationToast />
+      <Walkthrough />
+      <InstallPrompt />
       {canManage && (
         <ProjectWizard
           open={projectWizardOpen}

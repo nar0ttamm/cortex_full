@@ -81,4 +81,40 @@ router.put('/agent', requireRole(), asyncHandler(async (req, res) => {
   res.json({ agent: r.rows[0] });
 }));
 
+/** Sandbox practice chat: fictional project, mocked tools, no writes, no LLM spend. */
+router.post('/agent/sandbox/chat', asyncHandler(async (req, res) => {
+  if (process.env.CRM_SANDBOX_CHAT_ENABLED === 'false') {
+    return res.status(403).json({ error: 'Practice chat is switched off.' });
+  }
+  const message = String(req.body?.message || '').trim();
+  if (!message) return res.status(400).json({ error: 'message is required' });
+  if (message.length > 1000) return res.status(400).json({ error: 'message too long' });
+
+  const profile = await db.query('SELECT agent_name, default_language, introduction FROM agent_profiles WHERE tenant_id = $1', [req.tenantId]);
+  const agentName = profile.rows[0]?.agent_name || DEFAULTS.agent_name;
+  const text = message.toLowerCase();
+  let reply;
+  let tool = null;
+  if (/ai|bot|human|robot/.test(text)) {
+    reply = `Yes — I am an AI assistant. I am ${agentName}. I can arrange a human callback if you want.`;
+  } else if (/visit|saturday|slot|book|site/.test(text)) {
+    tool = { name: 'check_slot', args: { day: 'Saturday', time: '11:00' }, result: { ok: true, available: true, alternatives: ['Saturday 12:00', 'Monday 11:00'] } };
+    reply = 'Saturday 11:00 is free on the sample project (mocked). Shall I book it after you say yes to that exact slot?';
+  } else if (/price|lakh|budget|2bhk|3bhk/.test(text)) {
+    reply = 'On the fictional sample project, 2BHK is about 89 lakh and 3BHK about 118 lakh. Nothing here writes to your real leads.';
+  } else if (/whatsapp|brochure|details/.test(text)) {
+    tool = { name: 'send_whatsapp_details', args: { template: 'project_brochure' }, result: { ok: true, mocked: true } };
+    reply = 'I would queue a brochure WhatsApp on a real call. In this sandbox it is mocked only.';
+  } else {
+    reply = `Namaste — main ${agentName} hun. Yeh practice chat fictional sample data use karti hai. Price, visit slot, ya WhatsApp details poochhiye.`;
+  }
+  res.json({
+    reply,
+    sandbox: true,
+    project: 'Sample Heights (fictional)',
+    tool_calls: tool ? [tool] : [],
+    voice_enabled: process.env.CRM_SANDBOX_VOICE_ENABLED === 'true',
+  });
+}));
+
 module.exports = router;

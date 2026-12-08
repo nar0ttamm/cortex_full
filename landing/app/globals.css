@@ -207,7 +207,9 @@ body {
   html { scroll-behavior: auto; }
   .animate-marquee,
   .animate-wave,
-  .hero-blob {
-    animation: none;
+  .hero-blob,
+  .funnel-bar {
+    animation: none !important;
+    transition: none !important;
   }
 }

@@ -212,4 +212,95 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   });
 }));
 
+/** Compact home summary: parallel widgets with per-query timeout (P6.2). */
+router.get('/dashboard/summary', asyncHandler(async (req, res) => {
+  const range = parseDashboardRange(req.query.from, req.query.to);
+  if (!range.ok) return res.status(400).json({ error: range.error });
+  const tenantId = req.tenantId;
+  if (!tenantId) return res.status(403).json({ error: 'Tenant mismatch' });
+  const seesAll = seesAllLeads(req.role);
+  const scopeSql = hierarchyVisibilitySql('l', req.role, 4).sql;
+  const params = scopeSql
+    ? [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), req.userId || null]
+    : [tenantId, range.start.toISOString(), range.endExclusive.toISOString()];
+  const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${scopeSql}`;
+  const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${scopeSql}`;
+
+  const withTimeout = (promise, ms, label) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label}_timeout`)), ms)),
+  ]).catch((err) => ({ error: err.message }));
+
+  const [totals, calls, pace, visits] = await Promise.all([
+    withTimeout(db.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE l.status = 'new')::int AS new_leads,
+              COUNT(*) FILTER (WHERE l.status = 'confirmed')::int AS confirmed
+       FROM leads l WHERE ${leadWhere}`,
+      params
+    ), 2500, 'totals'),
+    withTimeout(db.query(
+      `SELECT ${callAggregateSql('c')}
+       FROM calls c
+       JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+       WHERE ${callWhere}`,
+      params
+    ), 2500, 'calls'),
+    withTimeout(db.query(
+      `WITH firsts AS (
+         SELECT l.created_at, MIN(c.created_at) AS first_call
+         FROM leads l
+         JOIN calls c ON c.lead_id = l.id AND c.tenant_id = l.tenant_id
+           AND LOWER(COALESCE(c.status, '')) <> 'failed'
+         WHERE ${leadWhere}
+         GROUP BY l.id, l.created_at
+       )
+       SELECT
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (first_call - created_at))) AS median_seconds,
+         COUNT(*) FILTER (WHERE first_call <= created_at + INTERVAL '5 minutes')::int AS within_5,
+         COUNT(*)::int AS contacted
+       FROM firsts`,
+      params
+    ), 2500, 'pace'),
+    withTimeout(db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE a.status = 'completed')::int AS completed,
+         COUNT(*) FILTER (WHERE a.status = 'no_show')::int AS no_show,
+         COUNT(*) FILTER (WHERE a.status IN ('scheduled', 'confirmed', 'rescheduled')
+           AND a.scheduled_at < NOW() - INTERVAL '30 minutes'
+           AND a.scheduled_at > NOW() - INTERVAL '7 days')::int AS needs_outcome
+       FROM appointments a
+       JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
+       WHERE a.tenant_id = $1${scopeSql}
+         AND $2::timestamptz IS NOT NULL AND $3::timestamptz IS NOT NULL`,
+      params
+    ), 2500, 'visits'),
+  ]);
+
+  const totalRow = totals.rows?.[0] || {};
+  const callMetrics = calls.rows ? normalizeCallMetrics(calls.rows[0]) : normalizeCallMetrics({});
+  const paceRow = pace.rows?.[0] || {};
+  const visitRow = visits.rows?.[0] || {};
+  const done = visitRow.completed || 0;
+  const missed = visitRow.no_show || 0;
+
+  res.json({
+    cache_hint_seconds: 45,
+    widgets: {
+      leads: totals.error ? { error: totals.error } : { total: totalRow.total || 0, new_leads: totalRow.new_leads || 0, confirmed: totalRow.confirmed || 0 },
+      calls: calls.error ? { error: calls.error } : callMetrics,
+      pace: pace.error ? { error: pace.error } : {
+        median_first_contact_seconds: paceRow.median_seconds == null ? null : Math.round(Number(paceRow.median_seconds)),
+        within_5_minutes: paceRow.within_5 || 0,
+        contacted: paceRow.contacted || 0,
+      },
+      visits: visits.error ? { error: visits.error } : {
+        show_up_rate: (done + missed) > 0 ? Math.round((done / (done + missed)) * 1000) / 10 : null,
+        visits_needing_outcome: visitRow.needs_outcome || 0,
+      },
+    },
+    visibility: seesAll ? 'workspace' : 'scoped',
+  });
+}));
+
 module.exports = router;

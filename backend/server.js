@@ -67,6 +67,11 @@ app.use('/v1/demo/request', rateLimit({
   max: 5,
   keyFn: (req) => `demo:${clientIp(req)}`,
 }));
+app.use('/v1/demo/chat', rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyFn: (req) => `demo-chat:${clientIp(req)}`,
+}));
 app.use('/v1/calls/start', rateLimit({
   windowMs: 60 * 1000,
   max: 20,

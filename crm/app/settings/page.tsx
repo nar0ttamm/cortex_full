@@ -11,15 +11,16 @@ const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
 const LINKS = [
   { href: '/tenant', label: 'Workspace', detail: 'Business name, industry, time zone, and alert contacts.', roles: ['admin', 'manager'] },
-  { href: '/agent', label: 'AI agent', detail: 'Name, voice, language, and how it sells.', roles: ['admin', 'manager'] },
+  { href: '/settings#visit-hours', label: 'Site visits', detail: 'Open days, hours, slot length, and capacity per hour.', roles: ['admin', 'manager'] },
   { href: '/team', label: 'User management', detail: 'Admins, managers, and executives.', roles: ['admin', 'manager'] },
   { href: '/integrations', label: 'Connections', detail: 'Lead sources, WhatsApp, and Google Calendar.', roles: ['admin', 'manager'] },
-  { href: '/usage', label: 'Usage and plan', detail: 'What this workspace has used.', roles: ['admin'] },
+  { href: '/usage', label: 'Usage and plan', detail: 'What this workspace has used this month.', roles: ['admin'] },
   { href: '/billing', label: 'Billing', detail: 'Trial and how to start a paid plan.', roles: ['admin'] },
+  { href: '/agent', label: 'AI agent', detail: 'Name, voice, language, and how it sells.', roles: ['admin', 'manager'] },
   { href: '/knowledge', label: 'Knowledge', detail: 'Facts the agent is allowed to say.', roles: ['admin', 'manager'] },
-  { href: '/communications', label: 'Messages', detail: 'WhatsApp and email history.', roles: ['admin', 'manager'] },
   { href: '/leaderboard', label: 'Leaderboard', detail: 'Leads handled by each salesperson.', roles: ['admin', 'manager', 'executive'] },
   { href: '/report', label: 'Report a problem', detail: 'Send a note to CortexFlow. Lead names and phones are not included.', roles: ['admin', 'manager', 'executive'] },
+  { href: '#', label: 'Restart walkthrough', detail: 'Show the first-time tour again.', roles: ['admin', 'manager', 'executive'], action: 'walkthrough' as const },
 ];
 
 export default function SettingsPage() {
@@ -90,10 +91,22 @@ export default function SettingsPage() {
         <PageHeader title="Settings" description="Your workspace, people, connections, and the AI agent." />
         <div className="grid gap-3 sm:grid-cols-2 [&>*:last-child:nth-child(odd)]:sm:col-span-2">
           {LINKS.filter((item) => item.roles.includes(role)).map((item) => (
-            <Link key={item.href} href={item.href} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 hover:bg-[var(--bg-warm)]">
-              <p className="text-sm font-semibold text-[var(--fg)]">{item.label}</p>
-              <p className="mt-1 text-sm text-[var(--fg-muted)]">{item.detail}</p>
-            </Link>
+            'action' in item && item.action === 'walkthrough' ? (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('cortex:walkthrough-restart'))}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-left hover:bg-[var(--bg-warm)]"
+              >
+                <p className="text-sm font-semibold text-[var(--fg)]">{item.label}</p>
+                <p className="mt-1 text-sm text-[var(--fg-muted)]">{item.detail}</p>
+              </button>
+            ) : (
+              <Link key={item.href} href={item.href} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 hover:bg-[var(--bg-warm)]">
+                <p className="text-sm font-semibold text-[var(--fg)]">{item.label}</p>
+                <p className="mt-1 text-sm text-[var(--fg-muted)]">{item.detail}</p>
+              </Link>
+            )
           ))}
         </div>
         {role !== 'executive' && (

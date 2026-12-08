@@ -16,9 +16,89 @@ const config = require('../config');
 
 const router = Router();
 
+const FICTIONAL_KB = {
+  project: 'Orchid Heights',
+  developer: 'Orchid Realty',
+  location: 'Baner, Pune',
+  rera: 'P52100012345',
+  configs: [
+    { type: '2BHK', carpet_sqft: 980, price_lakh: 89 },
+    { type: '3BHK', carpet_sqft: 1280, price_lakh: 118 },
+  ],
+};
+
+function demoFlags() {
+  const voiceEnabled = process.env.LANDING_DEMO_ENABLED === 'true';
+  const chatEnabled = process.env.LANDING_DEMO_CHAT_ENABLED !== 'false';
+  return {
+    enabled: voiceEnabled || chatEnabled,
+    voice_enabled: voiceEnabled,
+    chat_enabled: chatEnabled,
+    reason: voiceEnabled ? 'landing demo voice on' : 'voice off by default; text uses fictional KB',
+  };
+}
+
+function fictionalReply(message, language) {
+  const text = String(message || '').toLowerCase();
+  const hinglish = language !== 'english';
+  if (/price|lakh|budget|kitna|cost|rate/.test(text)) {
+    return hinglish
+      ? 'Orchid Heights mein 2BHK about 89 lakh se start hota hai, 3BHK about 118 lakh. Yeh fictional demo figures hain — real inventory workspace mein aati hai.'
+      : 'On this fictional demo, 2BHK starts around 89 lakh and 3BHK around 118 lakh. Real inventory lives inside a workspace.';
+  }
+  if (/2bhk|3bhk|bhk|carpet|sqft|size/.test(text)) {
+    return hinglish
+      ? '2BHK roughly 980 sqft carpet, 3BHK roughly 1280 sqft. Main Aisha hun Orchid Realty se — yeh sample project Orchid Heights, Baner, Pune hai.'
+      : '2BHK is about 980 sqft carpet and 3BHK about 1280 sqft on the Orchid Heights sample in Baner, Pune.';
+  }
+  if (/visit|site|saturday|sunday|book|slot|dekh/.test(text)) {
+    return hinglish
+      ? 'Site visit ke liye main pehle slot check karti hun, phir ek clear haan ke baad book. Demo mein real calendar write nahi hota — workspace mein hota hai.'
+      : 'For a site visit I check the slot first, then book only after a clear yes. This demo does not write a real calendar event.';
+  }
+  if (/ai|bot|human|robot|machine/.test(text)) {
+    return hinglish
+      ? 'Haan, main ek AI assistant hun Orchid Realty ke liye. Human callback arrange kar sakti hun.'
+      : 'Yes — I am an AI assistant for Orchid Realty. I can arrange a human callback.';
+  }
+  if (/rera|location|baner|pune|where/.test(text)) {
+    return hinglish
+      ? `Orchid Heights Baner, Pune mein hai. Demo RERA id ${FICTIONAL_KB.rera} hai.`
+      : `Orchid Heights is in Baner, Pune. Demo RERA id ${FICTIONAL_KB.rera}.`;
+  }
+  return hinglish
+    ? 'Main Aisha hun Orchid Realty se. Yeh fictional Orchid Heights demo hai — price, BHK, ya Saturday visit ke baare mein poochhiye.'
+    : 'I am Aisha from Orchid Realty. This is the fictional Orchid Heights demo — ask about price, BHK, or a Saturday visit.';
+}
+
+// GET /v1/demo/status
+router.get('/demo/status', asyncHandler(async (_req, res) => {
+  res.json(demoFlags());
+}));
+
+// POST /v1/demo/chat — fictional KB only; no LLM spend
+router.post('/demo/chat', asyncHandler(async (req, res) => {
+  const flags = demoFlags();
+  if (!flags.chat_enabled) {
+    return res.status(403).json({ error: 'Landing demo chat is switched off.' });
+  }
+  const message = String(req.body?.message || '').trim();
+  if (!message) return res.status(400).json({ error: 'message is required' });
+  if (message.length > 1000) return res.status(400).json({ error: 'message too long' });
+  const language = ['english', 'hindi', 'hinglish'].includes(req.body?.language)
+    ? req.body.language
+    : 'hinglish';
+  res.json({
+    reply: fictionalReply(message, language),
+    project: FICTIONAL_KB.project,
+    voice_enabled: flags.voice_enabled,
+  });
+}));
+
 // POST /v1/demo/request
 router.post('/demo/request', asyncHandler(async (req, res) => {
-  const { name, whatsapp_number } = req.body;
+  const { name, whatsapp_number, request_only: requestOnlyRaw } = req.body;
+  const requestOnly = requestOnlyRaw === true || requestOnlyRaw === 'true';
 
   if (!name || !whatsapp_number) {
     return res.status(400).json({ error: 'name and whatsapp_number are required' });
@@ -56,6 +136,19 @@ router.post('/demo/request', asyncHandler(async (req, res) => {
     [name, phone, ip]
   );
   const demoRequestId = demoResult.rows[0].id;
+
+  if (requestOnly) {
+    await db.query(
+      `UPDATE demo_requests SET status = 'recorded', call_triggered = false WHERE id = $1`,
+      [demoRequestId]
+    );
+    return res.status(201).json({
+      success: true,
+      demo_request_id: demoRequestId,
+      call_triggered: false,
+      message: 'Demo request recorded. Our team will follow up on WhatsApp.',
+    });
+  }
 
   const errors = [];
   const callsEnabled = process.env.DEMO_CALLS_ENABLED === 'true' && Boolean(config.defaultTenantId);

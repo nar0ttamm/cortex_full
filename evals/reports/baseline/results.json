@@ -1,14 +1,16 @@
 {
-  "generated_at": "2026-12-07T22:36:51.818835+00:00",
+  "generated_at": "2026-12-08T01:51:19.266325+00:00",
   "mode": "offline",
   "scenario_count": 33,
   "scenarios_selected": 33,
   "gating_scenarios": 30,
   "informational_scenarios": 3,
   "live_runs_skipped": true,
+  "note": "Live simulator/judge loop stays off without spend; offline validates prompt + scenario JSON shape.",
   "structural_checks": {
     "passed": true,
-    "errors": []
+    "errors": [],
+    "scenario_structure_errors": []
   },
   "scenario_ids": [
     "S01",

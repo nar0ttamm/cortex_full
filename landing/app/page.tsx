@@ -1,27 +1,56 @@
 import Link from "next/link";
 import { BookDemoButton } from "./components/BookDemoButton";
-import { ChannelStrip } from "./components/ChannelStrip";
 import { FaqAccordion } from "./components/FaqAccordion";
-import { FeatureBento } from "./components/FeatureBento";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { HeroBackground } from "./components/HeroBackground";
 import { HeroVisual } from "./components/HeroVisual";
 import { HowItWorks } from "./components/HowItWorks";
 import { IndustryGallery } from "./components/IndustryGallery";
-import { IntegrationsGrid, LogoMarquee } from "./components/LogoMarquee";
-import { PipelineInfographic } from "./components/PipelineInfographic";
-import { PricingCarousel } from "./components/PricingCarousel";
+import { LanguagesSection } from "./components/LanguagesSection";
+import { LeadCallVisitFlow } from "./components/LeadCallVisitFlow";
 import { ScrollReveal } from "./components/ScrollReveal";
 import { SectionReveal } from "./components/SectionReveal";
+import { SecuritySection } from "./components/SecuritySection";
 import { UseCases } from "./components/UseCases";
 import { CalendarMark, GmailMark, PhoneMark, WhatsAppMark } from "./components/BrandMarks";
 import { IconArrow } from "./components/icons";
-import { CONTACT_EMAIL } from "./lib/site";
+import { CONTACT_EMAIL, FAQS, SITE_NAME, SITE_URL } from "./lib/site";
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: SITE_NAME,
+      url: SITE_URL,
+      email: CONTACT_EMAIL,
+      logo: `${SITE_URL}/logo.png`,
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: SITE_NAME,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: SITE_URL,
+      description:
+        "AI calling CRM that dials leads, qualifies conversations, and books site visits for sales teams in India.",
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQS.map((faq) => ({
+        "@type": "Question",
+        name: faq.q,
+        acceptedAnswer: { "@type": "Answer", text: faq.a },
+      })),
+    },
+  ],
+};
 
 export default function Home() {
   return (
     <div className="min-h-screen">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <Header />
       <main>
         <section className="relative overflow-hidden px-4 pb-16 pt-28 md:px-6 md:pb-24 md:pt-36">
@@ -31,7 +60,7 @@ export default function Home() {
               <ScrollReveal>
                 <p className="eyebrow">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  Built for sales floors, not slide decks
+                  CortexFlow AI
                 </p>
               </ScrollReveal>
               <ScrollReveal delay={60}>
@@ -42,15 +71,17 @@ export default function Home() {
               </ScrollReveal>
               <ScrollReveal delay={120}>
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--fg-muted)] md:text-lg">
-                  CortexFlow AI calls every lead in under two minutes, qualifies the conversation,
-                  and books the meeting — then keeps WhatsApp, email, and voice on one desk.
+                  Call every lead, qualify the conversation, and book the site visit — with WhatsApp, email, and voice on one desk.
                 </p>
               </ScrollReveal>
               <ScrollReveal delay={180}>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <Link href="/get-started" className="btn-primary">
-                    Get started
+                  <Link href="/try-agent" className="btn-primary">
+                    Try the agent
                     <IconArrow className="h-4 w-4" />
+                  </Link>
+                  <Link href="/get-started" className="btn-secondary">
+                    Get started
                   </Link>
                   <BookDemoButton />
                 </div>
@@ -65,21 +96,6 @@ export default function Home() {
                   ))}
                 </div>
               </ScrollReveal>
-              <ScrollReveal delay={280}>
-                <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  {[
-                    ["<2 min", "Lead response"],
-                    ["24/7", "AI coverage"],
-                    ["4", "Channels"],
-                    ["1 desk", "Full context"],
-                  ].map(([value, label]) => (
-                    <div key={label}>
-                      <p className="font-serif text-2xl md:text-3xl">{value}</p>
-                      <p className="mt-1 text-xs font-semibold text-[var(--fg-muted)]">{label}</p>
-                    </div>
-                  ))}
-                </div>
-              </ScrollReveal>
             </div>
             <ScrollReveal delay={80}>
               <HeroVisual />
@@ -87,28 +103,9 @@ export default function Home() {
           </div>
         </section>
 
-        <LogoMarquee />
-
-        <section id="product" className="px-4 py-16 md:px-6 md:py-24">
-          <SectionReveal>
-            <div className="container-page">
-              <p className="eyebrow">Product</p>
-              <h2 className="mt-3 max-w-3xl font-serif text-4xl leading-tight md:text-5xl">
-                Everything a closer needs, <span className="italic text-[var(--accent)]">before they pick up.</span>
-              </h2>
-              <p className="mt-4 max-w-2xl text-[var(--fg-muted)]">
-                Not six identical feature cards. A working floor: calling, context, and conversion in one place.
-              </p>
-              <div className="mt-10">
-                <FeatureBento />
-              </div>
-            </div>
-          </SectionReveal>
-        </section>
-
         <section className="px-4 pb-8 md:px-6">
           <div className="container-page">
-            <ChannelStrip />
+            <LeadCallVisitFlow />
           </div>
         </section>
 
@@ -126,20 +123,12 @@ export default function Home() {
           </SectionReveal>
         </section>
 
-        <section className="bg-[var(--bg-warm)] px-4 py-16 md:px-6 md:py-24">
-          <SectionReveal>
-            <div className="container-page">
-              <PipelineInfographic />
-            </div>
-          </SectionReveal>
-        </section>
-
         <section className="px-4 py-16 md:px-6 md:py-24">
           <SectionReveal>
             <div className="container-page">
-              <p className="eyebrow">On the floor</p>
+              <p className="eyebrow">Use cases</p>
               <h2 className="mt-3 max-w-2xl font-serif text-4xl leading-tight md:text-5xl">
-                What teams actually <span className="italic text-[var(--accent)]">run on CortexFlow AI.</span>
+                Built first for <span className="italic text-[var(--accent)]">real estate sales floors.</span>
               </h2>
               <div className="mt-10">
                 <UseCases />
@@ -151,25 +140,18 @@ export default function Home() {
           </SectionReveal>
         </section>
 
-        <section className="px-4 pb-8 md:px-6">
+        <section id="languages" className="bg-[var(--bg-warm)] px-4 py-16 md:px-6 md:py-24">
           <SectionReveal>
             <div className="container-page">
-              <IntegrationsGrid />
+              <LanguagesSection />
             </div>
           </SectionReveal>
         </section>
 
-        <section id="pricing" className="px-4 py-16 md:px-6 md:py-24">
+        <section id="security" className="px-4 py-16 md:px-6 md:py-24">
           <SectionReveal>
             <div className="container-page">
-              <p className="eyebrow">Pricing</p>
-              <h2 className="mt-3 font-serif text-4xl md:text-5xl">
-                Simple on purpose. <span className="italic text-[var(--accent)]">Start on a trial.</span>
-              </h2>
-              <p className="mt-4 max-w-xl text-[var(--fg-muted)]">
-                Choose a workspace size. Numbers are confirmed during onboarding — no surprise SKUs.
-              </p>
-              <PricingCarousel />
+              <SecuritySection />
             </div>
           </SectionReveal>
         </section>
@@ -183,10 +165,10 @@ export default function Home() {
                   Straight answers, <span className="italic text-[var(--accent)]">no theatre.</span>
                 </h2>
                 <p className="mt-4 text-[var(--fg-muted)]">
-                  Still deciding? Book a two-minute demo call or write to the team.
+                  Prefer a human? Request a demo or write to the team.
                 </p>
                 <div className="mt-6">
-                  <BookDemoButton className="btn-primary" label="Talk to the product" />
+                  <BookDemoButton className="btn-primary" label="Request a demo" />
                 </div>
               </div>
               <FaqAccordion />
@@ -203,11 +185,14 @@ export default function Home() {
                     Ready when the next lead lands.
                   </h2>
                   <p className="mt-4 max-w-xl text-white/85">
-                    Stand up a workspace, import a list, and let the floor start calling. Or write to sales if you need a custom rollout.
+                    Try the agent on a fictional project, start a workspace, or ask the team for a walkthrough.
                   </p>
                 </div>
                 <div className="flex flex-col gap-3">
-                  <Link href="/get-started" className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3.5 text-sm font-bold text-[var(--accent)]">
+                  <Link href="/try-agent" className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3.5 text-sm font-bold text-[var(--accent)]">
+                    Try the agent
+                  </Link>
+                  <Link href="/get-started" className="inline-flex items-center justify-center rounded-full border border-white/30 px-6 py-3.5 text-sm font-bold text-white">
                     Get started
                   </Link>
                   <a

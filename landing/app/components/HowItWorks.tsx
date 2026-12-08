@@ -34,7 +34,7 @@ export function HowItWorks() {
       {STEPS.map((step, i) => (
         <ScrollReveal key={step.n} delay={i * 90}>
           <article className="relative h-full overflow-hidden rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-sm)]">
-            <img src={step.image} alt="" className="h-36 w-full object-cover" />
+            <img src={step.image} alt={`${step.title} — ${step.desc}`} className="h-36 w-full object-cover" />
             <div className="p-6">
               <div className="flex items-center justify-between">
                 <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${step.tone}`}>

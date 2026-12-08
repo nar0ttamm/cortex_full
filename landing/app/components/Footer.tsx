@@ -62,6 +62,12 @@ export function Footer() {
               <a href={`mailto:${CONTACT_EMAIL}`} className="block text-sm font-medium hover:text-[var(--accent)]">
                 {CONTACT_EMAIL}
               </a>
+              <Link href="/try-agent" className="block text-sm font-medium hover:text-[var(--accent)]">
+                Try the agent
+              </Link>
+              <Link href="/resources" className="block text-sm font-medium hover:text-[var(--accent)]">
+                Resources
+              </Link>
               <p className="text-sm text-[var(--fg-muted)]">India · Remote-first</p>
             </div>
           </div>

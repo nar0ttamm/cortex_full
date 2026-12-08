@@ -29,3 +29,20 @@ M1 through M14 in `DOCS/master-plan/MANUAL_STEPS.md`. Nothing in that list was c
 - `python -m pytest tests -q` in `pipecat-server`: 11 passed (run during the voice change).
 - CRM `tsc` was not run in this session.
 - No production env change. No merge to `main`.
+
+---
+
+## Update 2026-12-08 — landing + remaining unblocked work
+
+### Scenarios
+Still **offline only**. `python evals/run_eval.py` validates prompt honesty rules and that each selected scenario has `id` + `assertions`. Live simulator / 3× runs / LLM judge stay off without `OPENAI_API_KEY` spend.
+
+### Shipped this update
+- **P11:** Landing rebuilt on existing theme — pricing hidden; Try the agent hero; lead→call→visit animation; languages; security; FAQ; request-a-demo (no dial); SEO sitemap/robots/JSON-LD; `/resources`; legal draft banner; `/try-agent` text chat with voice disabled by default.
+- **P10:** CRM sandbox chat (`POST /v1/agent/sandbox/chat`) + landing fictional chat; Test call / browser voice disabled.
+- **P7 leftovers:** Conversation tab on lead; messages redirect; Add leads menu; glossary; walkthrough; PWA install prompt.
+- **P6.2:** `GET /v1/dashboard/summary`.
+- Backend tests: **106** passed. CRM `tsc` clean. Landing `next build` export succeeded.
+
+### Still open
+Google Cloud voice host, live eval tune loop, Turnstile voice demo ON, queue enabled, full P5 credentials/org-chart, full P8 notify channels, deep P9 cost metering, lawyer/native review.

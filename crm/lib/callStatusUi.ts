@@ -1,4 +1,5 @@
 import type { ActiveCallMeta } from '@/types';
+import { labelCallOutcome } from './glossary';
 
 export type { ActiveCallMeta };
 
@@ -54,6 +55,7 @@ const OUTCOME_LABELS: Record<string, string> = {
 /** Plain-language label for a call outcome key. */
 export function outcomeLabel(outcome: string | null | undefined): string {
   if (!outcome) return '—';
-  return OUTCOME_LABELS[outcome] || outcome.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  if (OUTCOME_LABELS[outcome]) return OUTCOME_LABELS[outcome];
+  return labelCallOutcome(outcome);
 }
 

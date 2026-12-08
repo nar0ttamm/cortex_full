@@ -49,6 +49,11 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/site-visits' || pathname.startsWith('/site-visits/')) {
     return NextResponse.redirect(new URL('/appointments', request.url));
   }
+  if (pathname === '/communications' || pathname.startsWith('/communications/')) {
+    const lead = request.nextUrl.searchParams.get('lead');
+    return NextResponse.redirect(new URL(lead ? `/leads/${lead}?tab=conversation` : '/leads', request.url));
+  }
+  // /leads?add=1 is the Add leads entry; /data remains the import form for now.
 
   if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.startsWith('/auth')) {
     return NextResponse.next();

@@ -1,41 +1,14 @@
 "use client";
 
 import { useState } from "react";
-
-const faqs = [
-  {
-    id: "01",
-    q: "What is CortexFlow AI?",
-    a: "CortexFlow AI is an AI-powered CRM that pairs lead management with always-on calling. It dials new leads, qualifies conversations, books appointments, and keeps WhatsApp, email, and call history on one timeline.",
-  },
-  {
-    id: "02",
-    q: "How fast does the AI call a new lead?",
-    a: "As soon as a lead lands — typically under two minutes. Speed-to-lead is the whole product thesis: the first team to speak usually wins the meeting.",
-  },
-  {
-    id: "03",
-    q: "Can I import my existing pipeline?",
-    a: "Yes. Bulk import via CSV, or connect Meta Lead Ads, Google Ads, or a webhook. Names, numbers, and project tags map in without re-typing.",
-  },
-  {
-    id: "04",
-    q: "Is my data isolated from other customers?",
-    a: "Yes. We use tenant isolation, OAuth for access, and encrypted credentials. Your pipeline is not a shared spreadsheet.",
-  },
-  {
-    id: "05",
-    q: "Which channels sit in the CRM?",
-    a: "Voice, WhatsApp, and email — plus calendar holds created during the call. Every touchpoint is visible before a human picks up.",
-  },
-];
+import { FAQS } from "../lib/site";
 
 export function FaqAccordion() {
-  const [openId, setOpenId] = useState<string | null>("01");
+  const [openId, setOpenId] = useState<string | null>(FAQS[0]?.id ?? null);
 
   return (
     <div className="space-y-3">
-      {faqs.map((faq) => {
+      {FAQS.map((faq) => {
         const isOpen = openId === faq.id;
         return (
           <div
