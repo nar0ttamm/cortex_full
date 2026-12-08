@@ -88,7 +88,7 @@ export default function WelcomePage() {
           {state === 'form' && (
             <form onSubmit={submit} className="space-y-4">
               <h1 className="font-serif text-3xl text-[var(--fg)]">Create your workspace</h1>
-              <p className="text-sm text-[var(--fg-muted)]">Tell us about your business. You can change these later in Settings.</p>
+              <p className="text-sm text-[var(--fg-muted)]">Tell us about your business. You can change these later in Settings, then Workspace.</p>
               {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
               {field('fullName', 'Your name', true)}
               {field('companyName', 'Company name', true, 'Acme Real Estate')}
@@ -106,6 +106,20 @@ export default function WelcomePage() {
             </form>
           )}
         </div>
+        <p className="mt-4 text-center text-xs text-[var(--fg-muted)]">
+          Wrong account?{' '}
+          <button
+            type="button"
+            className="font-semibold text-[var(--accent)]"
+            onClick={async () => {
+              await createClient().auth.signOut();
+              await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+              window.location.assign('/login');
+            }}
+          >
+            Sign out
+          </button>
+        </p>
       </div>
     </div>
   );

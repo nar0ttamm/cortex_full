@@ -19,5 +19,6 @@ Branch: `master-build`.
 | P3.3 | left out | A live tune loop would spend model credit. |
 | P4.2–P4.7 | partial | Slot tools, visit hours in Settings, show-up rate on Home, reminders queued and not sent. WhatsApp stays unsent until a template is approved. |
 | P5 visibility | partial | Home, conversion, and the lead list use hierarchy SQL. The org-chart editor is still the existing Team page. |
-| P7–P11 | partial | Home, Calls, and Site visits are renamed. Settings, leaderboard, search, report-a-problem, installable app shell, `/admin`, and draft legal pages are in. Practice chat and the landing voice demo stay off. The funnel still loads leads in the API process. |
+| P7–P11 | partial | Home, Calls, and Site visits are renamed. Settings, leaderboard, search, report-a-problem, installable app shell, `/admin`, and legal pages are in. Practice chat and the landing voice demo stay off. The funnel still loads leads in the API process. |
 | P12 | done as a status report | Checklist and runbook written. Product work above is incomplete. |
+| CRM UX audit + schema mismatch follow-up | done in code | Fixed broken usage/dashboard SQL, stale queue recovery, project clear, notes author, role gates, agent gender, knowledge/comms wording, team edit/delete, workspace fields, trial copy (7 days), dead AppHeader/ClientProfilePanel removed. Calling and queue stay off. |

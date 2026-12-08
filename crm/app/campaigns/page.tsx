@@ -20,6 +20,24 @@ type Campaign = {
   ends_at?: string | null;
 };
 
+const OBJECTIVES: { value: string; label: string }[] = [
+  { value: 'qualify', label: 'Qualify the lead' },
+  { value: 'site_visit', label: 'Book a site visit' },
+  { value: 'book_meeting', label: 'Book a meeting' },
+  { value: 'follow_up', label: 'Follow up' },
+  { value: 'reactivate', label: 'Win back old leads' },
+  { value: 'announce_offer', label: 'Announce an offer' },
+  { value: 'custom', label: 'Something else' },
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft', scheduled: 'Scheduled', running: 'Running', paused: 'Paused', completed: 'Finished', cancelled: 'Cancelled', failed: 'Failed',
+};
+
+function objectiveLabel(value: string) {
+  return OBJECTIVES.find((o) => o.value === value)?.label || value.replace(/_/g, ' ');
+}
+
 const TONE: Record<string, 'muted' | 'accent' | 'teal' | 'gold' | 'danger'> = {
   draft: 'muted', scheduled: 'gold', running: 'teal', paused: 'gold', completed: 'accent', cancelled: 'danger', failed: 'danger',
 };
@@ -32,6 +50,25 @@ export default function CampaignsPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', objective: 'qualify', instructions: '' });
   const [saving, setSaving] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const setupNewEnquiries = async () => {
+    setSaving(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const headers = await getBackendAuthHeaders();
+      const res = await fetch(`${API}/v1/campaigns/new-enquiries`, { method: 'POST', headers, body: '{}' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not set up New enquiries');
+      setInfo('A "New enquiries" campaign now exists for each project. Each one stays off until you open it and switch it on.');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not set up New enquiries');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!API) return;
@@ -74,9 +111,15 @@ export default function CampaignsPage() {
       <Page>
         <PageHeader
           title="Campaigns"
-          description="Each campaign freezes its audience at launch. Calls run on the server, inside 9:00–20:00 Monday–Saturday in the recipient's timezone, with at most 3 attempts."
-          actions={canManage ? <button type="button" className="cf-btn-primary" onClick={() => setOpen(true)}>New campaign</button> : null}
+          description="A campaign is a list of leads the AI calls for one goal. The list is fixed when you launch it. Calls happen Monday to Saturday, 9:00 to 20:00 India time, up to 3 tries per lead."
+          actions={canManage ? (
+            <>
+              <button type="button" className="cf-btn-secondary" disabled={saving} onClick={() => void setupNewEnquiries()}>Set up New enquiries</button>
+              <button type="button" className="cf-btn-primary" onClick={() => setOpen(true)}>New campaign</button>
+            </>
+          ) : null}
         />
+        {info && <Notice tone="success">{info}</Notice>}
         <Notice>Automatic dialing is off. You can still draft, schedule, and review campaigns. Calls start only when you turn calling on.</Notice>
         {error && <ErrorState message={error} onRetry={() => void load()} />}
         {open && (
@@ -87,7 +130,7 @@ export default function CampaignsPage() {
               </label>
               <label className="text-sm">Objective
                 <select className="cf-input mt-1 w-full" value={form.objective} onChange={(e) => setForm({ ...form, objective: e.target.value })}>
-                  {['qualify', 'book_meeting', 'site_visit', 'reactivate', 'follow_up', 'announce_offer', 'custom'].map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+                  {OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </label>
               <label className="text-sm sm:col-span-2">Instructions for the agent
@@ -109,9 +152,9 @@ export default function CampaignsPage() {
                 <li key={c.id} className="flex items-center justify-between gap-3 py-3">
                   <div>
                     <Link href={`/campaigns/${c.id}`} className="font-semibold hover:text-[var(--accent)]">{c.name}</Link>
-                    <p className="text-xs text-[var(--fg-muted)]">{c.objective.replace(/_/g, ' ')}{c.project_name ? ` · ${c.project_name}` : ''} · {c.audience_size || 0} leads</p>
+                    <p className="text-xs text-[var(--fg-muted)]">{objectiveLabel(c.objective || 'custom')}{c.project_name ? ` · ${c.project_name}` : ''} · {c.audience_size || 0} leads</p>
                   </div>
-                  <Badge tone={TONE[c.status] || 'muted'}>{c.status}</Badge>
+                  <Badge tone={TONE[c.status] || 'muted'}>{STATUS_LABEL[c.status] || c.status}</Badge>
                 </li>
               ))}
             </ul>

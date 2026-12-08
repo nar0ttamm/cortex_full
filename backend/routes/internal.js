@@ -70,7 +70,8 @@ async function recoverStaleProcessing() {
          updated_at = NOW()
      WHERE status = 'processing'
        AND lease_expires_at IS NOT NULL
-       AND lease_expires_at < NOW()`
+       AND lease_expires_at < NOW()`,
+    [MAX_ATTEMPTS_PER_DAY]
   ).catch((err) => console.warn('[queue-worker] stale recovery skipped:', err.message));
 }
 

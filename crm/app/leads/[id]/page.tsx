@@ -65,6 +65,13 @@ function fmtDuration(sec?: number | null) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+function fmtIst(iso?: string | null) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 function statusBadge(status: string) {
   const s = (status || '').toLowerCase();
   if (s === 'failed') return 'text-red-700 dark:text-red-400';
@@ -143,9 +150,9 @@ export default function LeadDetailPage() {
           throw err;
         }
       }
-      setCallActionOk('Call started successfully. Connecting now…');
+      setCallActionOk('Call started. Connecting now…');
       await fetchLeadCalls();
-      await fetchLead();
+      await fetchLead(true);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Failed to start call';
       setCallActionError(msg);
@@ -154,21 +161,25 @@ export default function LeadDetailPage() {
     }
   };
 
-  const fetchLead = async () => {
+  const fetchLead = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       const response = await fetch(`/api/crm-data?action=lead&id=${leadId}`);
-      if (response.status === 401) { window.location.href = '/login'; return; }
-      if (!response.ok) throw new Error('Failed to fetch lead');
+      if (response.status === 401) { window.location.href = `/login?next=/leads/${leadId}`; return; }
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        const notFound = response.status === 404 || /not found/i.test(String(body.error || ''));
+        throw new Error(notFound ? 'This lead does not exist or is not assigned to you.' : 'Could not load this lead. Try again.');
+      }
       const data = await response.json();
-      if (!data.lead) throw new Error('Lead not found');
+      if (!data.lead) throw new Error('This lead does not exist or is not assigned to you.');
       setLead(data.lead);
       setNotes(data.lead.metadata?.notes || []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load lead');
+      if (!silent) setError(err instanceof Error ? err.message : 'Could not load this lead.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -181,19 +192,22 @@ export default function LeadDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: noteText.trim() }),
       });
-      if (!res.ok) throw new Error('Failed to save note');
+      if (!res.ok) throw new Error('The note was not saved. Try again.');
       const data = await res.json();
       const note = data.note;
       if (note) setNotes((prev) => [...prev, note]);
       setNoteText('');
+      setCallActionError(null);
     } catch (e: unknown) {
-      console.error(e instanceof Error ? e.message : e);
+      setCallActionError(e instanceof Error ? e.message : 'The note was not saved. Try again.');
     } finally {
       setAddingNote(false);
     }
   };
 
   const handleSendNotification = async (type: 'appointment_booked' | 'callback') => {
+    const what = type === 'callback' ? 'a callback reminder' : 'a visit confirmation';
+    if (!window.confirm(`Send ${what} to ${lead?.name || 'this lead'} now? It goes out by email, and by WhatsApp if WhatsApp is connected.`)) return;
     setCallActionError(null);
     setCallActionOk(null);
     setSendingNotif(true);
@@ -205,8 +219,8 @@ export default function LeadDetailPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to send notification');
-      const channels = (data.channels || []).join(' & ');
-      setCallActionOk(`Notification sent via ${channels || 'WhatsApp'}.`);
+      const channels = (data.channels || []).join(' and ');
+      setCallActionOk(channels ? `Sent by ${channels}.` : 'Nothing was sent. Connect email or WhatsApp under Settings, then Connections.');
     } catch (e: unknown) {
       setCallActionError(e instanceof Error ? e.message : 'Failed to send notification');
     } finally {
@@ -219,16 +233,6 @@ export default function LeadDetailPage() {
       await fetch(`/api/leads/${leadId}/notes/${noteId}`, { method: 'DELETE' });
       setNotes(prev => prev.filter(n => n.id !== noteId));
     } catch {}
-  };
-
-  const getStatusColor = (status: string) => {
-    const s = status?.toLowerCase() || '';
-    if (s.includes('new')) return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800';
-    if (s.includes('not_interested') || s.includes('not interested')) return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800';
-    if (s.includes('interested')) return 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40';
-    if (s.includes('scheduled') || s.includes('appointment')) return 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-400 dark:border-violet-800';
-    if (s.includes('closed')) return 'bg-[var(--bg)] text-[var(--fg)] border-[var(--border)]';
-    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-900/20 dark:text-sky-400 dark:border-sky-800';
   };
 
   const backAction = (
@@ -311,7 +315,7 @@ export default function LeadDetailPage() {
           <div className="lg:col-span-2 space-y-4">
             <LeadConversionPanel
               lead={lead}
-              onUpdated={fetchLead}
+              onUpdated={() => fetchLead(true)}
               onCallNow={handleStartAiCall}
               calling={startingCall}
             />
@@ -334,26 +338,12 @@ export default function LeadDetailPage() {
               </div>
             </div>
 
-            {/* Status */}
             <div className={card}>
-              <SectionTitle label="Status" />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">Lead Status</p>
-                  <span className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(lead.status || '')}`}>
-                    {lead.status || 'New'}
-                  </span>
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">AI Call</p>
-                  <p className="text-sm font-medium text-[var(--fg)]">
-                    {lead.ai_call_status || 'Not called yet'}
-                  </p>
-                </div>
-                <Field label="Appointment Status" value={lead.appointment_status || 'Not Scheduled'} />
-                {lead.appointment_date && (
-                  <Field label="Appointment Date" value={new Date(lead.appointment_date).toLocaleString()} />
-                )}
+              <SectionTitle label="Calls and site visit" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <Field label="AI call" value={lead.ai_call_status && lead.ai_call_status !== 'Pending' ? lead.ai_call_status : 'Not called yet'} />
+                <Field label="Site visit" value={lead.appointment_status === 'Scheduled' ? 'Booked' : 'Not booked'} />
+                {lead.appointment_date && <Field label="Visit time" value={fmtIst(lead.appointment_date)} />}
               </div>
             </div>
 
@@ -381,7 +371,7 @@ export default function LeadDetailPage() {
                       {leadCalls.map((c) => (
                         <tr key={c.id} className="hover:bg-[var(--bg-warm)] transition-colors">
                           <td className="px-3 py-2.5 text-[var(--fg-muted)] whitespace-nowrap">
-                            {c.created_at ? new Date(c.created_at).toLocaleString() : '—'}
+                            {fmtIst(c.created_at)}
                           </td>
                           <td className={`px-3 py-2.5 font-semibold transition-colors duration-300 ${statusBadge(c.status)}`}>
                             {isCallStatusLive(c.status) && (
@@ -392,8 +382,8 @@ export default function LeadDetailPage() {
                           <td className="px-3 py-2.5 text-[var(--fg-muted)] hidden sm:table-cell">
                             {fmtDuration(c.duration_seconds) || '—'}
                           </td>
-                          <td className="px-3 py-2.5 text-[var(--fg-muted)] max-w-xs truncate" title={c.summary || c.error_message || ''}>
-                            {c.summary || (c.error_message ? <span className="text-red-500">{c.error_message}</span> : '—')}
+                          <td className="px-3 py-2.5 text-[var(--fg-muted)] max-w-xs truncate" title={c.summary || ''}>
+                            {c.summary || (c.error_message ? <span className="text-red-500">The call could not be placed.</span> : '—')}
                           </td>
                         </tr>
                       ))}
@@ -401,8 +391,8 @@ export default function LeadDetailPage() {
                   </table>
                 </div>
               )}
-              <Link href="/calls" className="inline-block mt-3 text-xs font-semibold text-[var(--accent)] hover:underline">
-                View all calls →
+              <Link href={`/calls?lead=${leadId}`} className="inline-block mt-3 text-xs font-semibold text-[var(--accent)] hover:underline">
+                All calls with this lead →
               </Link>
             </div>
 
@@ -445,7 +435,7 @@ export default function LeadDetailPage() {
                     <p className="text-sm font-semibold text-[var(--fg)]">{formatCallOutcome(lead.call_result)}</p>
                     {(lead.appointment_requested === true || (lead as any).metadata?.appointment_requested === true) && (
                       <p className="mt-2 text-xs font-medium text-violet-700 dark:text-violet-300">
-                        Appointment booked — check the Appointments page.
+                        Site visit booked. See Site visits.
                       </p>
                     )}
                   </div>
@@ -488,8 +478,9 @@ export default function LeadDetailPage() {
                       <div className="flex items-center justify-between mt-2">
                         <p className="text-[10px] text-[var(--fg-muted)]">{note.author} · {timeAgo(note.timestamp)}</p>
                         <button
-                          onClick={() => handleDeleteNote(note.id)}
-                          className="opacity-0 group-hover:opacity-100 text-[var(--fg-muted)] hover:text-red-500 transition-all"
+                          onClick={() => { if (window.confirm('Delete this note?')) void handleDeleteNote(note.id); }}
+                          className="text-[var(--fg-muted)] hover:text-red-500 transition-all"
+                          aria-label="Delete note"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -507,14 +498,14 @@ export default function LeadDetailPage() {
           <div className="space-y-4">
             {/* Timeline */}
             <div className={card.replace('sm:p-6', '')}>
-              <SectionTitle label="Timeline" />
+              <SectionTitle label="Key dates" />
               <ol className="space-y-4">
                 {lead.timestamp && (
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-500 mt-1 shrink-0 shadow-sm shadow-sky-200" />
                     <div>
-                      <p className="text-xs font-semibold text-[var(--fg)]">Lead Created</p>
-                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{new Date(lead.timestamp).toLocaleString()}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Lead created</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{fmtIst(lead.timestamp)}</p>
                     </div>
                   </li>
                 )}
@@ -522,7 +513,7 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] mt-1 shrink-0 shadow-sm shadow-teal-200" />
                     <div>
-                      <p className="text-xs font-semibold text-[var(--fg)]">AI Call Made</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">AI call made</p>
                       <p className="text-xs text-[var(--fg-muted)] mt-0.5">{lead.ai_call_status}</p>
                     </div>
                   </li>
@@ -534,7 +525,7 @@ export default function LeadDetailPage() {
                       <p className="text-xs font-semibold text-[var(--fg)]">Callback requested</p>
                       <p className="text-xs text-[var(--fg-muted)] mt-0.5">
                         {(lead.next_action_at || lead.callback_time)
-                          ? new Date(lead.next_action_at || lead.callback_time || '').toLocaleString()
+                          ? fmtIst(lead.next_action_at || lead.callback_time)
                           : 'Time not extracted'}
                       </p>
                     </div>
@@ -544,9 +535,9 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-violet-500 mt-1 shrink-0 shadow-sm shadow-violet-200" />
                     <div>
-                      <p className="text-xs font-semibold text-[var(--fg)]">Appointment Scheduled</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Site visit booked</p>
                       <p className="text-xs text-[var(--fg-muted)] mt-0.5">
-                        {lead.appointment_date ? new Date(lead.appointment_date).toLocaleString() : ''}
+                        {fmtIst(lead.appointment_date)}
                       </p>
                     </div>
                   </li>
@@ -564,8 +555,8 @@ export default function LeadDetailPage() {
                   <li className="flex items-start gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-slate-300 mt-1 shrink-0" />
                     <div>
-                      <p className="text-xs font-semibold text-[var(--fg)]">Last Updated</p>
-                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{new Date(lead.last_update).toLocaleString()}</p>
+                      <p className="text-xs font-semibold text-[var(--fg)]">Last updated</p>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5">{fmtIst(lead.last_update)}</p>
                     </div>
                   </li>
                 )}
@@ -587,22 +578,11 @@ export default function LeadDetailPage() {
               )}
               <div className="space-y-2">
                 <p className="text-xs text-[var(--fg-muted)]">
-                  {lead.project_name ? `Project: ${lead.project_name}` : 'No project selected'}
+                  To call this lead with the AI, use Call now under Next action.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleStartAiCall}
-                  disabled={startingCall || Boolean(lead.needs_project_assignment)}
-                  className="w-full flex items-center justify-between px-4 py-3 bg-[var(--bg-ink)] border border-[var(--border)] rounded-xl text-sm font-semibold text-white hover:opacity-90 transition-colors disabled:opacity-50"
-                >
-                  {startingCall ? 'Connecting…' : 'Start AI Call'}
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                  </svg>
-                </button>
                 {/* Manual notifications */}
                 <div className="pt-2 border-t border-[var(--border)]">
-                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">Send Notification</p>
+                  <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-2">Send a message</p>
                   <div className="flex flex-col gap-1.5">
                     {lead.appointment_status === 'Scheduled' && (
                       <button
@@ -611,7 +591,7 @@ export default function LeadDetailPage() {
                         disabled={sendingNotif}
                         className="w-full flex items-center justify-between px-3.5 py-2.5 bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 rounded-xl text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-colors disabled:opacity-50"
                       >
-                        {sendingNotif ? 'Sending…' : 'Appointment Confirmation'}
+                        {sendingNotif ? 'Sending…' : 'Site visit confirmation'}
                         <span>📅</span>
                       </button>
                     )}
@@ -621,17 +601,17 @@ export default function LeadDetailPage() {
                       disabled={sendingNotif}
                       className="w-full flex items-center justify-between px-3.5 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors disabled:opacity-50"
                     >
-                      {sendingNotif ? 'Sending…' : 'Callback Reminder'}
+                      {sendingNotif ? 'Sending…' : 'Callback reminder'}
                       <span>📲</span>
                     </button>
                   </div>
                 </div>
 
                 <Link
-                  href="/communications"
+                  href={`/communications?lead=${leadId}`}
                   className="flex items-center justify-between px-4 py-3 bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-xl text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors group"
                 >
-                  Communications
+                  Messages with this lead
                   <svg className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>

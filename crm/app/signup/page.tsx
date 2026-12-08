@@ -233,7 +233,7 @@ function SignupForm() {
           </div>
           <Field id="su-position" label="Your role" value={data.position} onChange={set('position')} placeholder="Founder, Sales head…" autoComplete="organization-title" />
           <Field id="su-address" label="City or address" value={data.address} onChange={set('address')} placeholder="Pune, Maharashtra" />
-          <Field id="su-gstin" label="GSTIN" value={data.gstin} onChange={set('gstin')} placeholder="22AAAAA0000A1Z5" hint="Used on invoices. You can add it later in Settings." />
+          <Field id="su-gstin" label="GSTIN" value={data.gstin} onChange={set('gstin')} placeholder="22AAAAA0000A1Z5" hint="Used on invoices. You can add it later in Settings, then Workspace." />
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={() => { setError(''); setStep(1); }} className="cf-btn-secondary flex-1">Back</button>
             <button type="submit" className="cf-btn-primary flex-[2]">Continue</button>
@@ -248,9 +248,9 @@ function SignupForm() {
           <fieldset className="space-y-2">
             <legend className="sr-only">Plan</legend>
             {[
-              { id: 'trial', name: '3-day free trial', tagline: 'Full workspace for 3 days. No payment details needed.', price: 'Free' },
+              { id: 'trial', name: '7-day free trial', tagline: 'Full workspace for 7 days. No payment details needed.', price: 'Free' },
               ...(plans.length ? plans : [
-                { id: 'starter', name: 'Starter', tagline: 'Small teams starting with AI calling.', amount_paise: null, purchasable: false },
+                { id: 'starter', name: 'Starter', tagline: 'Small sales teams running leads in one workspace.', amount_paise: null, purchasable: false },
                 { id: 'growth', name: 'Growth', tagline: 'Growing sales teams with integrations and assignment.', amount_paise: null, purchasable: false },
                 { id: 'enterprise', name: 'Enterprise', tagline: 'Custom limits and onboarding with our team.', amount_paise: null, purchasable: false, contactSales: true },
               ] as PlanOption[]).map((p) => ({ id: p.id, name: p.name, tagline: p.tagline, price: priceLabel(p) })),
@@ -276,7 +276,7 @@ function SignupForm() {
             {plan === 'trial'
               ? 'Your workspace is ready as soon as you finish. No card is collected.'
               : plan === 'enterprise'
-                ? 'Your workspace starts on the 3-day trial while our team sets up Enterprise with you.'
+                ? 'Your workspace starts on the 7-day trial while our team sets up Enterprise with you.'
                 : 'Your workspace starts on the 7-day trial. You will be taken to secure payment next; you can also pay later.'}
           </p>
           <div className="flex gap-3 pt-1">
@@ -317,7 +317,6 @@ export default function SignupPage() {
           <Link href="/legal/privacy">Privacy</Link>
           {' · '}
           <Link href="/legal/calling">Calling policy</Link>
-          {' · Draft pending legal review'}
         </p>
       </div>
     </div>

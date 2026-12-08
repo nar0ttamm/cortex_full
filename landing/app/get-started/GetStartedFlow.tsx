@@ -60,8 +60,8 @@ const GOALS = [
 const PLANS = [
   {
     id: "trial",
-    name: "3-day free trial",
-    tagline: "Full workspace for 3 days. No card needed.",
+    name: "7-day free trial",
+    tagline: "Full workspace for 7 days. No card needed.",
   },
   {
     id: "starter",
@@ -117,7 +117,7 @@ export function GetStartedFlow() {
           ? "We’ll tune scripts and examples around your industry. You can change this later."
           : step === 2
             ? "This just shapes onboarding. You still get calling, CRM, and reminders in the product."
-            : "Every plan starts with a 3-day trial. No card on this page — billing happens in the CRM if you continue."
+            : "Every plan starts with a 7-day trial. No card on this page — billing happens in the CRM if you continue."
       }
       aside={
         <>

@@ -53,8 +53,8 @@ export default function ReportPage() {
   return (
     <AppShell>
       <Page>
-        <PageHeader title="Report a problem" description="This stores a note for the CortexFlow owner. It does not include lead names or phone numbers." />
-        {sent && <Notice tone="success">Sent. We stored the report.</Notice>}
+        <PageHeader title="Report a problem" description="Tell us what went wrong. The CortexFlow team reads every report. Lead names and phone numbers are not included." />
+        {sent && <Notice tone="success">Thanks. Your report reached the CortexFlow team.</Notice>}
         {error && <Notice tone="warn">{error}</Notice>}
         <form className="max-w-xl space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <label className="block text-sm text-[var(--fg)]">What is it about?
@@ -63,7 +63,7 @@ export default function ReportPage() {
             </select>
           </label>
           <label className="block text-sm text-[var(--fg)]">What happened?
-            <textarea required minLength={8} rows={5} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2" placeholder="A sentence is enough." />
+            <textarea required minLength={8} rows={5} value={description} onChange={(event) => { setSent(false); setDescription(event.target.value); }} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2" placeholder="A sentence is enough." />
           </label>
           <button type="submit" disabled={busy} className="cf-btn-primary !px-4 !py-2 text-sm disabled:opacity-50">{busy ? 'Sending…' : 'Send report'}</button>
         </form>

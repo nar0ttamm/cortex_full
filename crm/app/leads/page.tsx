@@ -43,9 +43,17 @@ function LeadsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const searchParams = useSearchParams();
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [columns, setColumns] = useState(KANBAN_COLUMNS);
+  const statusLabel = (status?: string | null) => {
+    if (!status) return 'New';
+    const known = columns.find((col) => col.id === status);
+    if (known) return known.label;
+    const text = status.replace(/_/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   const [editorOpen, setEditorOpen] = useState(false);
   const { canManage: canEditBoard } = useWorkspace();
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'status'>('newest');
@@ -55,16 +63,36 @@ function LeadsPage() {
   const [dragLeadId, setDragLeadId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const dragRef = useRef<string | null>(null);
 
   useEffect(() => {
     const status = searchParams.get('status');
     const source = searchParams.get('source');
-    const q = searchParams.get('q');
+    const q = searchParams.get('q') || searchParams.get('search');
+    const assignment = searchParams.get('assignment');
     if (status) setStatusFilter(status);
     if (source) setSourceFilter(source);
     if (q) setSearchTerm(q);
+    if (assignment === 'unassigned' || assignment === 'assigned') setAssignmentFilter(assignment);
+    setProjectFilter(searchParams.get('project'));
+    setNeedsProject(searchParams.get('needs_project') === '1');
+    if (searchParams.get('view') === 'kanban') setViewMode('kanban');
   }, [searchParams]);
+
+  const [needsProject, setNeedsProject] = useState(false);
+  const filtersActive = Boolean(searchTerm) || statusFilter !== 'all' || sourceFilter !== 'all' || assignmentFilter !== 'all' || Boolean(projectFilter) || needsProject;
+  const clearFilters = () => {
+    setSearchTerm('');
+    setStatusFilter('all');
+    setSourceFilter('all');
+    setAssignmentFilter('all');
+    setProjectFilter(null);
+    setNeedsProject(false);
+    window.history.replaceState(null, '', '/leads');
+  };
+
+  useEffect(() => { setPage(1); }, [searchTerm, statusFilter, sourceFilter, assignmentFilter, sortBy, projectFilter, needsProject]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +126,7 @@ function LeadsPage() {
       if (response.status === 401) {
         setError('Please sign in to continue.');
         setTimeout(() => {
-          window.location.href = '/login';
+          window.location.href = '/login?next=/leads';
         }, 1500);
         return;
       }
@@ -119,8 +147,9 @@ function LeadsPage() {
 
       const data = await response.json();
       setLeads(data.leads || []);
+      setError(null);
     } catch (err: any) {
-      setError(err.message || 'Failed to load leads');
+      if (!silent) setError(err.message || 'Could not load leads');
       console.error('Leads error:', err);
     } finally {
       if (!silent) setLoading(false);
@@ -141,7 +170,7 @@ function LeadsPage() {
 
   useEffect(() => {
     filterLeads();
-  }, [leads, searchTerm, statusFilter, sourceFilter, assignmentFilter, sortBy]);
+  }, [leads, searchTerm, statusFilter, sourceFilter, assignmentFilter, sortBy, projectFilter, needsProject]);
 
   const filterLeads = () => {
     let filtered = [...leads];
@@ -157,11 +186,16 @@ function LeadsPage() {
     }
 
     if (statusFilter !== 'all') {
-      filtered = filtered.filter(
-        (lead) => (lead.status || '').toLowerCase() === statusFilter.toLowerCase()
-      );
+      const wanted = new Set(statusFilter.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean));
+      filtered = filtered.filter((lead) => wanted.has((lead.status || 'new').toLowerCase()));
     }
 
+    if (projectFilter) {
+      filtered = filtered.filter((lead) => lead.project_id === projectFilter);
+    }
+    if (needsProject) {
+      filtered = filtered.filter((lead) => !lead.project_id);
+    }
     if (sourceFilter !== 'all') {
       filtered = filtered.filter((lead) => (lead.source || '') === sourceFilter);
     }
@@ -202,13 +236,18 @@ function LeadsPage() {
     setLeads(prev => prev.map(l => l.id === leadId ? { ...l, status: newStatus } : l));
     setUpdating(leadId);
     try {
-      await fetch(`/api/leads/${leadId}`, {
+      const res = await fetch(`/api/leads/${leadId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
-    } catch {
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Could not move this lead');
+      }
+    } catch (err) {
       setLeads(prev => prev.map(l => l.id === leadId ? lead : l));
+      setMoveError(`${lead.name || 'Lead'} was not moved: ${err instanceof Error ? err.message : 'try again'}`);
     } finally { setUpdating(null); }
   };
 
@@ -228,10 +267,10 @@ function LeadsPage() {
   }
 
   const getStatusColor = (status: string) => {
-    const statusLower = status?.toLowerCase() || '';
+    const statusLower = (status?.toLowerCase() || '').replace(/_/g, ' ');
+    if (statusLower.includes('not interested') || statusLower === 'lost') return 'bg-red-100 text-red-800 border-red-200';
     if (statusLower.includes('new')) return 'bg-blue-100 text-blue-800 border-blue-200';
     if (statusLower.includes('interested')) return 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40';
-    if (statusLower.includes('not interested')) return 'bg-red-100 text-red-800 border-red-200';
     if (statusLower.includes('appointment') || statusLower.includes('scheduled')) return 'bg-purple-100 text-purple-800 border-purple-200';
     if (statusLower.includes('closed')) return 'bg-[var(--bg-warm)] text-[var(--fg)] border-[var(--border)]';
     return 'bg-sky-100 text-sky-800 border-sky-200';
@@ -295,15 +334,17 @@ function LeadsPage() {
         </svg>
         {loading ? 'Loading...' : 'Refresh'}
       </button>
-      <Link
-        href="/data"
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
-      >
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-        </svg>
-        Add Lead
-      </Link>
+      {canEditBoard && (
+        <Link
+          href="/data"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          Add leads
+        </Link>
+      )}
     </>
   );
 
@@ -337,7 +378,13 @@ function LeadsPage() {
               .catch(() => undefined);
           }}
         />
-        <div className="p-4 sm:p-5 h-[calc(100vh-57px)] flex flex-col">
+        <div className="p-4 sm:p-5 h-full flex flex-col">
+          {moveError && (
+            <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-300">
+              <span>{moveError}</span>
+              <button type="button" className="text-xs font-semibold underline" onClick={() => setMoveError(null)}>OK</button>
+            </div>
+          )}
           {/* Quick filter bar */}
           <div className="flex gap-2 mb-3 shrink-0">
             <input
@@ -348,6 +395,9 @@ function LeadsPage() {
               className="flex-1 px-3 py-2 border border-[var(--border)] rounded-xl focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]/40 text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
             />
             <p className="text-xs text-[var(--fg-muted)] flex items-center">{filteredLeads.length} leads</p>
+            {filtersActive && (
+              <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[var(--accent)]">Clear filters</button>
+            )}
           </div>
           <div className="flex flex-col sm:flex-row gap-3 overflow-x-auto pb-4 flex-1 min-h-0">
             {board.map(col => {
@@ -409,7 +459,7 @@ function LeadsPage() {
                             disabled={claiming === lead.id}
                             className="mt-2 text-[10px] font-semibold text-[var(--accent)]"
                           >
-                            {claiming === lead.id ? 'Claiming...' : 'Claim'}
+                            {claiming === lead.id ? 'Saving…' : 'Take this lead'}
                           </button>
                         )}
                       </div>
@@ -464,9 +514,10 @@ function LeadsPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full px-4 py-2.5 border border-[var(--border)] rounded-xl focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]/40 transition-all text-sm text-[var(--fg)] outline-none bg-[var(--bg-elevated)]"
             >
-              <option value="all">All Statuses</option>
-              {uniqueStatuses.map((status) => (
-                <option key={status} value={status}>{status}</option>
+              <option value="all">All statuses</option>
+              {statusFilter.includes(',') && <option value={statusFilter}>Interested or better</option>}
+              {Array.from(new Set([...columns.map((col) => col.id), ...uniqueStatuses.filter((s) => !s.includes(','))])).map((status) => (
+                <option key={status} value={status}>{statusLabel(status)}</option>
               ))}
             </select>
             <select value={assignmentFilter} onChange={(event) => setAssignmentFilter(event.target.value)} className="w-full px-4 py-2.5 border border-[var(--border)] rounded-xl text-sm bg-[var(--bg-elevated)]">
@@ -482,6 +533,15 @@ function LeadsPage() {
           </div>
           <p className="mt-3 text-xs text-[var(--fg-muted)]">
             Showing <span className="font-semibold text-[var(--accent)]">{filteredLeads.length}</span> of <span className="font-semibold text-[var(--fg)]">{leads.length}</span> leads
+            {projectFilter && <>{' '}in {leads.find((lead) => lead.project_id === projectFilter)?.project_name || 'one project'}</>}
+            {needsProject && <>{' '}with no project</>}
+            {sourceFilter !== 'all' && <>{' '}from {sourceFilter.replace(/_/g, ' ')}</>}
+            {filtersActive && (
+              <>
+                {' · '}
+                <button type="button" className="font-semibold text-[var(--accent)]" onClick={clearFilters}>Clear filters</button>
+              </>
+            )}
           </p>
         </div>
 
@@ -489,12 +549,16 @@ function LeadsPage() {
         {error ? (
           <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6">
             <p className="text-red-700 dark:text-red-400 text-sm font-medium">{error}</p>
+            <button type="button" onClick={() => void fetchLeads(false)} className="mt-3 rounded-full border border-red-300 px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-300">Retry</button>
           </div>
         ) : filteredLeads.length === 0 ? (
           <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] p-14 text-center">
-            <p className="text-[var(--fg-muted)] text-sm font-medium">No leads found</p>
-            {(searchTerm || statusFilter !== 'all' || sourceFilter !== 'all') && (
-              <p className="text-[var(--fg-muted)] text-xs mt-1">Try adjusting your filters</p>
+            <p className="text-[var(--fg-muted)] text-sm font-medium">{loading && leads.length === 0 ? 'Loading leads…' : leads.length === 0 ? 'No leads yet' : 'No leads match these filters'}</p>
+            {filtersActive && !loading && (
+              <button type="button" onClick={clearFilters} className="mt-3 text-xs font-semibold text-[var(--accent)]">Clear filters</button>
+            )}
+            {!filtersActive && !loading && leads.length === 0 && canEditBoard && (
+              <Link href="/data" className="mt-3 inline-block text-xs font-semibold text-[var(--accent)]">Add your first leads</Link>
             )}
           </div>
         ) : (
@@ -514,12 +578,12 @@ function LeadsPage() {
                         <p className="text-sm font-bold text-[var(--fg)] truncate">{lead.name || 'N/A'}</p>
                         <p className="text-xs text-[var(--fg-muted)]">
                           {lead.phone || 'N/A'}
-                          {lead.score != null ? ` · ${lead.score}` : ''}
+                          {lead.score != null ? ` · score ${lead.score}/100` : ''}
                         </p>
                       </div>
                     </div>
                     <span className={`shrink-0 px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase tracking-wide ${getStatusColor(lead.status || '')}`}>
-                      {lead.status || 'N/A'}
+                      {statusLabel(lead.status)}
                     </span>
                   </div>
                   {lead.inquiry && (
@@ -582,7 +646,7 @@ function LeadsPage() {
                         </td>
                         <td className="px-5 py-3.5">
                           <span className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${getStatusColor(lead.status || '')}`}>
-                            {lead.status || 'N/A'}
+                            {statusLabel(lead.status)}
                           </span>
                         </td>
                         <td className="px-5 py-3.5 hidden xl:table-cell">
@@ -596,14 +660,14 @@ function LeadsPage() {
                             />
                           ) : (
                             <span className={`text-xs font-medium ${getCallStatusColor(lead.ai_call_status || '')}`}>
-                              {lead.ai_call_status || 'Pending'}
+                              {!lead.ai_call_status || lead.ai_call_status === 'Pending' ? 'Not called yet' : lead.ai_call_status}
                             </span>
                           )}
                         </td>
                         <td className="px-5 py-3.5 hidden xl:table-cell">
                           <span className="text-xs text-[var(--fg-muted)]">
                             {lead.appointment_status === 'Scheduled' && lead.appointment_date
-                              ? new Date(lead.appointment_date).toLocaleDateString()
+                              ? new Date(lead.appointment_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
                               : '—'}
                           </span>
                         </td>
@@ -611,11 +675,11 @@ function LeadsPage() {
                           <div className="flex items-center gap-3">
                             {!lead.assigned_to && lead.id && (
                               <button type="button" onClick={() => void claimLead(lead.id!)} disabled={claiming === lead.id} className="text-xs font-semibold text-[var(--fg-muted)]">
-                                {claiming === lead.id ? 'Claiming...' : 'Claim'}
+                                {claiming === lead.id ? 'Saving…' : 'Take this lead'}
                               </button>
                             )}
-                            <Link href={`/leads/${lead.id}`} className="text-xs font-semibold text-[var(--accent)] hover:text-[var(--accent)] transition-colors">
-                              View →
+                            <Link href={`/leads/${lead.id}`} className="whitespace-nowrap text-xs font-semibold text-[var(--accent)] hover:text-[var(--accent)] transition-colors">
+                              Open →
                             </Link>
                           </div>
                         </td>

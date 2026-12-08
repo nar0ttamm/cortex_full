@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell';
 import { Page, PageHeader, Section, Metric, MetricGroup, EmptyState, ErrorState, Skeleton, Notice, Badge, fmtNumber, fmtPct } from './components/ui';
 import { BarChart, Funnel, HorizontalBars, CHART_COLORS } from './components/dashboard/DashboardAnalyticsCharts';
 import { useWorkspace } from './contexts/WorkspaceContext';
+import { outcomeLabel } from '@/lib/callStatusUi';
 import type { DashboardAnalyticsPayload, DashboardOverview, RecentActivity } from '@/types';
 
 type SetupStep = { id: string; label: string; description: string; href: string; done: boolean; required: boolean };
@@ -120,6 +121,19 @@ export default function DashboardPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const [statusNames, setStatusNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    fetch('/api/crm-data?action=lead-statuses', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const map: Record<string, string> = {};
+        for (const s of (d?.statuses || []) as { key: string; label: string }[]) map[s.key] = s.label;
+        setStatusNames(map);
+      })
+      .catch(() => {});
+  }, []);
+  const statusName = (key: string) => statusNames[key] || labelize(key);
+
   useEffect(() => {
     setHideSetup(localStorage.getItem('cf-hide-setup') === 'true');
     setSetupMinimized(localStorage.getItem('cf-setup-minimized') === 'true');
@@ -147,7 +161,7 @@ export default function DashboardPage() {
   ] : []), [c]);
 
   const setupRemaining = setup?.filter((s) => !s.done) ?? [];
-  const showSetup = setup && setupRemaining.length > 0 && !(hideSetup && setupRemaining.every((s) => !s.required));
+  const showSetup = canManage && setup && setupRemaining.length > 0 && !(hideSetup && setupRemaining.every((s) => !s.required));
   const o = overview;
   const attentionTotal = o ? o.attention.stale_unassigned + o.attention.uncontacted + o.attention.needs_project : 0;
 
@@ -200,7 +214,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
             <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
             <p className="min-w-0 flex-1 text-sm font-medium text-[var(--fg)]">
-              {setupRemaining.some((s) => s.required) ? 'Finish setup to unlock AI calling?' : 'Finish setting up your workspace?'}
+              Finish setting up your workspace
               <span className="ml-2 text-xs font-normal text-[var(--fg-muted)]">{setup!.length - setupRemaining.length} of {setup!.length} done</span>
             </p>
             <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-warm)] sm:block">
@@ -215,7 +229,7 @@ export default function DashboardPage() {
         {showSetup && !setupMinimized && (
           <Section
             title={`Finish setting up · ${setup!.length - setupRemaining.length} of ${setup!.length} done`}
-            description="Required steps unlock AI calling. Optional steps can be done any time."
+            description="Required steps give the AI agent what it needs to sell for you. Optional steps can be done any time."
             actions={
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => { localStorage.setItem('cf-setup-minimized', 'true'); setSetupMinimized(true); }} className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]" aria-label="Minimize setup steps">
@@ -268,8 +282,8 @@ export default function DashboardPage() {
           <div className={`space-y-6 transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
             <MetricGroup title="Pipeline" columns={5}>
               <Metric label="New leads" value={fmtNumber(o.leads.total)} hint={`${fmtNumber(o.leads.new)} still new`} href="/leads" />
-              <Metric label="Unassigned" value={fmtNumber(o.leads.unassigned)} hint={`${fmtNumber(o.leads.assigned)} assigned`} tone={o.leads.unassigned ? 'gold' : 'default'} href="/leads" />
-              <Metric label="Interested or better" value={fmtNumber(o.leads.interested)} hint={fmtPct(o.leads.interested, o.leads.total) + ' of leads'} tone="teal" href="/leads?status=interested" />
+              <Metric label="Unassigned" value={fmtNumber(o.leads.unassigned)} hint={`${fmtNumber(o.leads.assigned)} assigned`} tone={o.leads.unassigned ? 'gold' : 'default'} href="/leads?assignment=unassigned" />
+              <Metric label="Interested or better" value={fmtNumber(o.leads.interested)} hint={fmtPct(o.leads.interested, o.leads.total) + ' of leads'} tone="teal" href="/leads?status=interested,appointment_scheduled,confirmed" />
               <Metric label="Confirmed" value={fmtNumber(o.leads.confirmed)} hint={`${o.leads.conversion_rate}% conversion`} tone="accent" href="/leads?status=confirmed" />
               <Metric label="Site visits" value={fmtNumber(o.appointments)} hint={`${fmtNumber(o.appointments_upcoming_week)} in the next 7 days`} href="/appointments" />
             </MetricGroup>
@@ -281,11 +295,11 @@ export default function DashboardPage() {
             </MetricGroup>
 
             <MetricGroup title="Calls" columns={5}>
-              <Metric label="Calls attempted" value={fmtNumber(o.calls.attempted)} hint="Dials the voice service accepted" href="/calls" />
-              <Metric label="Connected" value={fmtNumber(o.calls.connected)} hint={fmtPct(o.calls.connected, o.calls.attempted) + ' pickup'} tone="teal" href="/calls" />
-              <Metric label="Completed" value={fmtNumber(o.calls.completed)} hint={`Avg talk ${fmtSeconds(o.calls.avg_duration_seconds)}`} href="/calls" />
-              <Metric label="Queued" value={fmtNumber(o.calls.queued)} hint={o.calls.in_progress ? `${o.calls.in_progress} in progress` : 'Waiting to dial'} />
-              <Metric label="System failures" value={fmtNumber(o.calls.system_failed)} hint="Never reached the carrier" tone={o.calls.system_failed ? 'danger' : 'default'} href="/calls?view=failed" />
+              <Metric label="Calls attempted" value={fmtNumber(o.calls.attempted)} hint="Calls the AI placed" href="/calls" />
+              <Metric label="Connected" value={fmtNumber(o.calls.connected)} hint={o.calls.attempted ? `${fmtPct(o.calls.connected, o.calls.attempted)} picked up` : 'No calls in this period'} tone="teal" href="/calls" />
+              <Metric label="Completed" value={fmtNumber(o.calls.completed)} hint={o.calls.completed ? `Average talk ${fmtSeconds(o.calls.avg_duration_seconds)}` : 'No completed calls'} href="/calls" />
+              <Metric label="Queued" value={fmtNumber(o.calls.queued)} hint={o.calls.in_progress ? `${o.calls.in_progress} in progress` : 'Calling is off, so these wait'} />
+              <Metric label="System failures" value={fmtNumber(o.calls.system_failed)} hint="Failed on our side, never went out" tone={o.calls.system_failed ? 'danger' : 'default'} href="/calls?view=failed" />
             </MetricGroup>
 
             <div className="grid gap-6 lg:grid-cols-3">
@@ -296,13 +310,13 @@ export default function DashboardPage() {
                   <div className="space-y-4">
                     <ul className="space-y-2 text-sm">
                       {o.attention.stale_unassigned > 0 && (
-                        <li><Link href="/leads" className="flex justify-between rounded-xl bg-[var(--gold-soft)] px-3 py-2 hover:opacity-90"><span>Unassigned for over a day</span><span className="font-semibold tabular-nums">{o.attention.stale_unassigned}</span></Link></li>
+                        <li><Link href="/leads?assignment=unassigned" className="flex justify-between rounded-xl bg-[var(--gold-soft)] px-3 py-2 hover:opacity-90"><span>Unassigned for over a day</span><span className="font-semibold tabular-nums">{o.attention.stale_unassigned}</span></Link></li>
                       )}
                       {o.attention.uncontacted > 0 && (
                         <li><Link href="/leads?status=new" className="flex justify-between rounded-xl bg-[var(--accent-soft)] px-3 py-2 hover:opacity-90"><span>New and never reached</span><span className="font-semibold tabular-nums">{o.attention.uncontacted}</span></Link></li>
                       )}
                       {o.attention.needs_project > 0 && (
-                        <li><Link href="/leads" className="flex justify-between rounded-xl bg-[var(--bg-warm)] px-3 py-2 hover:opacity-90"><span>Missing a project (AI cannot call)</span><span className="font-semibold tabular-nums">{o.attention.needs_project}</span></Link></li>
+                        <li><Link href="/leads?needs_project=1" className="flex justify-between rounded-xl bg-[var(--bg-warm)] px-3 py-2 hover:opacity-90"><span>Missing a project (AI cannot call)</span><span className="font-semibold tabular-nums">{o.attention.needs_project}</span></Link></li>
                       )}
                     </ul>
                     {c && c.needsAttention.length > 0 && (
@@ -315,7 +329,7 @@ export default function DashboardPage() {
                                 {row.score != null && <span className="text-xs tabular-nums text-[var(--fg-muted)]">{row.score}/100</span>}
                               </span>
                               <span className="block truncate text-xs text-[var(--fg-muted)]">
-                                {[row.requirement, row.location, row.next_action?.replace(/_/g, ' ')].filter(Boolean).join(' · ') || 'Review next step'}
+                                {[row.requirement, row.location, row.next_action ? labelize(row.next_action) : null].filter(Boolean).join(' · ') || 'Review next step'}
                               </span>
                             </Link>
                           </li>
@@ -326,7 +340,7 @@ export default function DashboardPage() {
                 )}
               </Section>
 
-              <Section title="Conversion" description="Every lead counted once, by the furthest stage reached." className="lg:col-span-2">
+              <Section title="Conversion, all time" description="Every lead in the workspace, counted once by the furthest stage reached. The date range above does not apply here." className="lg:col-span-2">
                 {funnel.length && funnel[0].value > 0 ? (
                   <Funnel steps={funnel} hrefFor={(label) => ({ Leads: '/leads', Contacted: '/calls', Connected: '/calls', Qualified: '/leads?status=interested', Appointments: '/appointments', Confirmed: '/leads?status=confirmed' } as Record<string, string>)[label]} />
                 ) : (
@@ -334,11 +348,12 @@ export default function DashboardPage() {
                 )}
                 {c && (
                   <p className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--fg-muted)]">
-                    Time to first call: <span className="font-semibold text-[var(--fg)]">{fmtSeconds(c.timeToFirstCall.averageSec)}</span> average
-                    {c.timeToFirstCall.sampleSize ? ` across ${c.timeToFirstCall.sampleSize} leads` : ''} · Estimated pipeline:{' '}
-                    <span className="font-semibold text-[var(--fg)]">
-                      {c.estimatedPipeline == null ? 'set an average deal value in Settings' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(c.estimatedPipeline)}
-                    </span>
+                    Estimated pipeline:{' '}
+                    {c.estimatedPipeline == null ? (
+                      <Link href="/tenant" className="font-semibold text-[var(--accent)] underline">set an average deal value in Workspace</Link>
+                    ) : (
+                      <span className="font-semibold text-[var(--fg)]">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(c.estimatedPipeline)}</span>
+                    )}
                   </p>
                 )}
               </Section>
@@ -364,7 +379,7 @@ export default function DashboardPage() {
                           <tr key={s.source}>
                             <td className="py-2"><Link href={`/leads?source=${encodeURIComponent(s.source)}`} className="font-medium hover:text-[var(--accent)]">{labelize(s.source)}</Link></td>
                             <td className="py-2 text-right tabular-nums">{s.count}</td>
-                            <td className="py-2 text-right tabular-nums">{s.interested} <span className="text-xs text-[var(--fg-muted)]">{fmtPct(s.interested, s.count)}</span></td>
+                            <td className="py-2 text-right tabular-nums">{s.interested}<span className="ml-1.5 text-xs text-[var(--fg-muted)]">({fmtPct(s.interested, s.count)})</span></td>
                             <td className="py-2 text-right tabular-nums">{s.confirmed}</td>
                           </tr>
                         ))}
@@ -374,12 +389,12 @@ export default function DashboardPage() {
                 )}
               </Section>
 
-              <Section title="Call outcomes" description="Calls that reached the carrier. System failures are excluded.">
+              <Section title="How calls ended" description="Calls that went out. Failures on our side are left out.">
                 {o.calls.outcomes.length === 0 ? (
                   <p className="py-6 text-center text-sm text-[var(--fg-muted)]">No AI calls in this period.</p>
                 ) : (
                   <HorizontalBars
-                    data={o.calls.outcomes.map((row, i) => ({ label: labelize(row.outcome), value: row.count, color: CHART_COLORS[i % CHART_COLORS.length] }))}
+                    data={o.calls.outcomes.map((row, i) => ({ label: outcomeLabel(row.outcome), value: row.count, color: CHART_COLORS[i % CHART_COLORS.length] }))}
                     hrefFor={() => '/calls'}
                   />
                 )}
@@ -399,8 +414,8 @@ export default function DashboardPage() {
                   <p className="py-6 text-center text-sm text-[var(--fg-muted)]">No leads in this period.</p>
                 ) : (
                   <HorizontalBars
-                    data={o.statuses.map((s, i) => ({ label: labelize(s.status), value: s.count, color: CHART_COLORS[i % CHART_COLORS.length] }))}
-                    hrefFor={(label) => `/leads?status=${encodeURIComponent(o.statuses.find((s) => labelize(s.status) === label)?.status || '')}`}
+                    data={o.statuses.map((s, i) => ({ label: statusName(s.status), value: s.count, color: CHART_COLORS[i % CHART_COLORS.length] }))}
+                    hrefFor={(label) => `/leads?status=${encodeURIComponent(o.statuses.find((s) => statusName(s.status) === label)?.status || '')}`}
                   />
                 )}
               </Section>

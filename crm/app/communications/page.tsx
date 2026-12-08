@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { Badge, EmptyState, ErrorState, Segmented, Skeleton } from '../components/ui';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
+import { outcomeLabel } from '@/lib/callStatusUi';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -63,8 +64,11 @@ function statusLabel(item: Item) {
   if (s === 'read') return { text: 'Read', tone: 'teal' as const };
   if (s === 'delivered' || s === 'opened') return { text: s === 'opened' ? 'Opened' : 'Delivered', tone: 'teal' as const };
   if (s === 'failed' || s === 'bounced') return { text: 'Failed', tone: 'danger' as const };
-  if (s === 'sent' || s === 'accepted' || s === 'queued') return { text: 'Sent', tone: 'muted' as const };
-  return s ? { text: s, tone: 'muted' as const } : null;
+  if (s === 'sent' || s === 'accepted') return { text: 'Sent', tone: 'muted' as const };
+  if (s === 'queued' || s === 'pending') return { text: 'Queued', tone: 'muted' as const };
+  if (s === 'skipped') return { text: 'Not sent (channel not connected)', tone: 'danger' as const };
+  if (s === 'needs_manual') return { text: 'Waiting for someone to send it', tone: 'muted' as const };
+  return s ? { text: s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' '), tone: 'muted' as const } : null;
 }
 
 async function api(path: string) {
@@ -86,6 +90,11 @@ export default function MessagesPage() {
   const [detail, setDetail] = useState<{ lead: { id: string; name: string; phone: string; email: string | null; status: string }; items: Item[] } | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const lead = new URLSearchParams(window.location.search).get('lead');
+    if (lead) setSelected(lead);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 300);
@@ -185,7 +194,11 @@ export default function MessagesPage() {
                       </span>
                       <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--fg-muted)]">
                         <ChannelIcon channel={t.last_channel} className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{INBOUND.has(t.last_direction) ? '' : 'You: '}{t.last_preview || '—'}</span>
+                        <span className="truncate">
+                          {t.last_channel === 'call'
+                            ? (t.last_preview ? `AI call: ${t.last_preview}` : 'AI call')
+                            : `${INBOUND.has(t.last_direction) ? '' : 'You: '}${t.last_preview || ''}`}
+                        </span>
                       </span>
                     </span>
                   </button>
@@ -210,7 +223,11 @@ export default function MessagesPage() {
                   <Link href={`/leads/${detail.lead.id}`} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Open lead</Link>
                 </header>
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-[var(--bg)] px-4 py-5">
-                  {grouped.length === 0 && <p className="text-center text-sm text-[var(--fg-muted)]">Nothing on this channel yet.</p>}
+                  {grouped.length === 0 && (
+                    <p className="text-center text-sm text-[var(--fg-muted)]">
+                      {(detail.items || []).length === 0 ? 'No messages or calls with this lead yet.' : 'Nothing on this channel yet. Pick All to see everything.'}
+                    </p>
+                  )}
                   {grouped.map((g) => (
                     <div key={g.day} className="space-y-3">
                       <p className="text-center text-[11px] font-medium text-[var(--fg-muted)]"><span className="rounded-full bg-[var(--bg-elevated)] px-3 py-1">{g.day}</span></p>
@@ -220,7 +237,7 @@ export default function MessagesPage() {
                             <div key={`call-${item.id}`} className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm">
                               <p className="flex items-center gap-2 text-xs font-semibold text-[var(--fg)]">
                                 <ChannelIcon channel="call" /> AI call
-                                {item.outcome && <Badge tone="muted">{item.outcome.replace(/_/g, ' ')}</Badge>}
+                                {item.outcome && <Badge tone="muted">{outcomeLabel(item.outcome)}</Badge>}
                                 {item.duration_seconds ? <span className="font-normal text-[var(--fg-muted)]">{Math.round(item.duration_seconds / 60)} min</span> : null}
                                 <span className="ml-auto font-normal text-[var(--fg-muted)]">{new Date(item.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>
                               </p>
@@ -256,7 +273,7 @@ export default function MessagesPage() {
                   <div ref={bottomRef} />
                 </div>
                 <p className="border-t border-[var(--border)] px-4 py-2 text-[11px] text-[var(--fg-muted)]">
-                  Messages are sent automatically by CortexFlow workflows. WhatsApp uses your connected number; email uses MSG91.
+                  CortexFlow sends these on its own after calls and bookings. WhatsApp goes from your connected number. Set it up in <Link href="/integrations" className="underline">Connections</Link>.
                 </p>
               </>
             ) : null}

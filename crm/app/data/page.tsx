@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { useTenantId } from '@/app/hooks/useTenantId';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -13,6 +14,9 @@ export default function DataManagementPage() {
   const [exporting, setExporting] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
   const [leadCount, setLeadCount] = useState<number | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string; details?: string[]; leadId?: string | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const { canManage, ready } = useWorkspace();
 
   useEffect(() => {
     fetch('/api/crm-data?action=leads')
@@ -48,9 +52,9 @@ export default function DataManagementPage() {
   }, [tenantId]);
 
   const downloadCsvTemplate = () => {
-    const header = 'name,phone,email,inquiry,source,project_id';
+    const header = 'name,phone,email,inquiry,source,project';
     const example =
-      '"Jane Doe","+919876543210","jane@example.com","2BHK in Indiranagar","CSV Import",""';
+      `"Jane Doe","+919876543210","jane@example.com","2BHK in Indiranagar","CSV Import","${(projects[0]?.name || '').replace(/"/g, '""')}"`;
     const csv = `${header}\n${example}\n`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
@@ -65,36 +69,36 @@ export default function DataManagementPage() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (
-      !window.confirm(
-        `Import leads from “${file.name}”?\n\nExisting rows are not deleted; duplicates may be rejected by the server depending on phone number.`
-      )
-    ) {
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setMessage({ tone: 'error', text: 'Only CSV files can be imported. In Excel, use File, Save as, CSV, then choose that file.' });
+      event.target.value = '';
+      return;
+    }
+
+    if (!window.confirm(`Import leads from “${file.name}”? Existing leads are kept. A row whose phone number already exists is skipped.`)) {
       event.target.value = '';
       return;
     }
 
     setImporting(true);
+    setMessage(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
-
-      const response = await fetch('/api/import', {
-        method: 'POST',
-        body: formData,
+      const response = await fetch('/api/import', { method: 'POST', body: formData });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'The import failed. Check that the file has name and phone columns.');
+      setMessage({
+        tone: 'ok',
+        text: `Imported ${data.imported || 0} of ${data.total || 0} rows. ${data.skipped || 0} skipped.`,
+        details: (data.errors || []).slice(0, 20),
       });
-
-      if (!response.ok) {
-        throw new Error('Import failed');
-      }
-
-      alert('Import successful!');
-      window.location.reload();
+      setLeadCount((count) => (count == null ? count : count + (data.imported || 0)));
     } catch (error) {
-      alert('Import failed. Please check the file format.');
-      console.error('Import error:', error);
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'The import failed.' });
     } finally {
       setImporting(false);
+      event.target.value = '';
     }
   };
 
@@ -104,20 +108,12 @@ export default function DataManagementPage() {
       const response = await fetch('/api/crm-data?action=leads');
       const data = await response.json();
       const leads = data.leads || [];
-
-      // Convert to CSV
-      const headers = ['Name', 'Phone', 'Email', 'Inquiry', 'Source', 'Status'];
+      const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+      const headers = ['Name', 'Phone', 'Email', 'Inquiry', 'Source', 'Status', 'Project', 'Created'];
       const csvRows = [
         headers.join(','),
-        ...leads.map((lead: any) =>
-          [
-            `"${lead.name || ''}"`,
-            `"${lead.phone || ''}"`,
-            `"${lead.email || ''}"`,
-            `"${lead.inquiry || ''}"`,
-            `"${lead.source || ''}"`,
-            `"${lead.status || ''}"`,
-          ].join(',')
+        ...leads.map((lead: Record<string, unknown>) =>
+          [lead.name, lead.phone, lead.email, lead.inquiry, lead.source, lead.status, lead.project_name, lead.created_at].map(cell).join(',')
         ),
       ];
 
@@ -129,9 +125,8 @@ export default function DataManagementPage() {
       a.download = `leads-export-${new Date().toISOString().split('T')[0]}.csv`;
       a.click();
       window.URL.revokeObjectURL(url);
-    } catch (error) {
-      alert('Export failed');
-      console.error('Export error:', error);
+    } catch {
+      setMessage({ tone: 'error', text: 'The export failed. Retry in a moment.' });
     } finally {
       setExporting(false);
     }
@@ -139,23 +134,22 @@ export default function DataManagementPage() {
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
+    setMessage(null);
     try {
       const response = await fetch('/api/crm-data', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          action: 'append',
-          lead: formData,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'append', lead: formData }),
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to add lead');
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        setMessage({ tone: 'error', text: data.error || 'A lead with this phone number already exists.', leadId: data.leadId });
+        return;
       }
-
-      alert('Lead added successfully!');
+      if (!response.ok) throw new Error(data.error || 'The lead could not be added.');
+      setMessage({ tone: 'ok', text: `${formData.name} was added.`, leadId: data.leadId });
+      setLeadCount((count) => (count == null ? count : count + 1));
       setFormData({
         name: '',
         phone: '',
@@ -166,8 +160,9 @@ export default function DataManagementPage() {
       });
       setShowManualForm(false);
     } catch (error) {
-      alert('Failed to add lead');
-      console.error('Submit error:', error);
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'The lead could not be added.' });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -175,27 +170,49 @@ export default function DataManagementPage() {
 
   return (
     <AppShell title="Add leads">
-      <div className="p-4 sm:p-6 lg:p-8 max-w-4xl">
+      <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+        <div className="mb-6">
+          <h1 className="font-serif text-3xl text-[var(--fg)]">Add leads</h1>
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">Add one lead, import a spreadsheet, or connect a source so leads arrive on their own.</p>
+        </div>
+        {ready && !canManage && (
+          <div className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-warm)] px-4 py-3 text-sm text-[var(--fg)]">
+            Only admins and managers can import or export leads. You can still add one lead below.
+          </div>
+        )}
+        {message && (
+          <div className={`mb-6 rounded-2xl border px-4 py-3 text-sm ${message.tone === 'ok' ? 'border-[var(--teal)]/40 bg-[var(--teal-soft)] text-[var(--fg)]' : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300'}`}>
+            <p className="font-medium">
+              {message.text}
+              {message.leadId && <Link href={`/leads/${message.leadId}`} className="ml-2 font-semibold text-[var(--accent)]">Open the lead</Link>}
+            </p>
+            {message.details && message.details.length > 0 && (
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+                {message.details.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {/* Import */}
           <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 bg-sky-50 border border-sky-100 rounded-xl flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-sky-500" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <div className="w-10 h-10 bg-[var(--accent-soft)] border border-[var(--accent)]/30 rounded-xl flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Import Data</h2>
-            <p className="text-xs text-[var(--fg-muted)] mb-3">CSV or Excel — name & phone required</p>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Import a CSV file</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-3">Name and phone are required. Put a project name in the project column to file leads under it. Save Excel sheets as CSV first.</p>
             <label className="block cursor-pointer mb-2">
-              <span className={`inline-flex items-center gap-2 px-4 py-2 bg-sky-500 text-white rounded-xl text-xs font-semibold hover:bg-sky-600 transition-colors ${importing ? 'opacity-50' : ''}`}>
-                {importing ? 'Importing...' : 'Choose File'}
+              <span className={`inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-white rounded-xl text-xs font-semibold hover:bg-[var(--accent-hover)] transition-colors ${importing ? 'opacity-50' : ''}`}>
+                {importing ? 'Importing…' : 'Choose file'}
               </span>
-              <input type="file" accept=".csv,.xlsx,.xls" onChange={handleFileImport} disabled={importing} className="hidden" />
+              <input type="file" accept=".csv,text/csv" onChange={handleFileImport} disabled={importing} className="hidden" />
             </label>
             <button
               type="button"
               onClick={downloadCsvTemplate}
-              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+              className="text-xs font-semibold text-[var(--accent)] hover:underline"
             >
               Download CSV template
             </button>
@@ -208,8 +225,8 @@ export default function DataManagementPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Export Data</h2>
-            <p className="text-xs text-[var(--fg-muted)] mb-2">Download all leads as a CSV file</p>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Export leads</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-2">Download every lead you can see as a CSV file.</p>
             {leadCount !== null && (
               <p className="text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-lg px-2.5 py-1.5 mb-3">
                 {leadCount} lead{leadCount !== 1 ? 's' : ''} will be included
@@ -222,26 +239,29 @@ export default function DataManagementPage() {
 
           {/* Manual Entry */}
           <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 bg-violet-50 border border-violet-100 rounded-xl flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-violet-500" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <div className="w-10 h-10 bg-[var(--teal-soft)] border border-[var(--teal)]/30 rounded-xl flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-[var(--teal)]" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Manual Entry</h2>
-            <p className="text-xs text-[var(--fg-muted)] mb-4">Add a single lead manually</p>
-            <button onClick={() => setShowManualForm(!showManualForm)} className="px-4 py-2 bg-violet-500 text-white rounded-xl text-xs font-semibold hover:bg-violet-600 transition-colors">
-              {showManualForm ? 'Cancel' : 'Add Lead'}
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Add one lead</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-4">Type in a name, phone, and what they asked about.</p>
+            <button onClick={() => setShowManualForm(!showManualForm)} className="px-4 py-2 bg-[var(--teal)] text-white rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity">
+              {showManualForm ? 'Close the form' : 'Add a lead'}
             </button>
           </div>
 
-          {/* Tips */}
-          <div className="bg-gradient-to-br from-slate-50 to-teal-50/50 rounded-2xl border border-[var(--border)] p-5">
-            <h2 className="text-sm font-bold text-[var(--fg)] mb-2">Data tips</h2>
-            <ul className="text-xs text-[var(--fg-muted)] space-y-2 list-disc list-inside leading-relaxed">
-              <li>Use E.164 phone numbers (+country) for best deduplication.</li>
-              <li>Export includes current snapshot — refresh the page after imports.</li>
-              <li>Integrations tab can feed leads automatically from ads and forms.</li>
-            </ul>
+          <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-[var(--gold-soft)] border border-[var(--gold)]/30 rounded-xl flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-[var(--gold)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+              </svg>
+            </div>
+            <h2 className="text-sm font-bold text-[var(--fg)] mb-1">Connect a source</h2>
+            <p className="text-xs text-[var(--fg-muted)] mb-4">Meta, Google, your website form, or another tool sends leads in automatically.</p>
+            <Link href="/integrations" className="inline-block px-4 py-2 bg-[var(--bg-warm)] text-[var(--fg)] rounded-xl text-xs font-semibold hover:opacity-90">
+              Open connections
+            </Link>
           </div>
         </div>
 
@@ -250,7 +270,7 @@ export default function DataManagementPage() {
           <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 sm:p-6">
             <h2 className="text-sm font-bold text-[var(--fg)] mb-5 flex items-center gap-2">
               <span className="w-1 h-4 bg-[var(--accent)] rounded-full" />
-              Add New Lead
+              Add a lead
             </h2>
             <form onSubmit={handleManualSubmit} className="space-y-4">
               <div>
@@ -268,8 +288,8 @@ export default function DataManagementPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Inquiry *</label>
-                <textarea required value={formData.inquiry} onChange={(e) => setFormData({ ...formData, inquiry: e.target.value })} rows={3} className={inputCls} placeholder="What is the lead interested in?" />
+                <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">What they asked about</label>
+                <textarea value={formData.inquiry} onChange={(e) => setFormData({ ...formData, inquiry: e.target.value })} rows={3} className={inputCls} placeholder="What is the lead interested in?" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Source</label>
@@ -289,7 +309,7 @@ export default function DataManagementPage() {
                 </select>
               </div>
               <div className="flex gap-3 pt-1">
-                <button type="submit" className="px-5 py-2.5 bg-[var(--accent)] text-white rounded-xl text-sm font-semibold hover:bg-[var(--accent-hover)] shadow-sm transition-colors">Add Lead</button>
+                <button type="submit" disabled={saving} className="px-5 py-2.5 bg-[var(--accent)] text-white rounded-xl text-sm font-semibold hover:bg-[var(--accent-hover)] shadow-sm transition-colors disabled:opacity-50">{saving ? 'Adding…' : 'Add lead'}</button>
                 <button type="button" onClick={() => setShowManualForm(false)} className="px-5 py-2.5 bg-[var(--bg-warm)] text-[var(--fg-muted)] rounded-xl text-sm font-medium hover:bg-[var(--bg-warm)] transition-colors">Cancel</button>
               </div>
             </form>

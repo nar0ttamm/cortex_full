@@ -41,6 +41,18 @@ function ScheduledCallCountdownInner({
   }, [scheduledAtIso, callInitiated]);
 
   if (callInitiated || remainSec === null) return null;
+  const overdue = Date.now() - new Date(scheduledAtIso).getTime() > 5 * 60 * 1000;
+  if (remainSec <= 0 && overdue) {
+    if (compact) {
+      return <span className={`whitespace-nowrap text-[11px] font-medium text-[var(--fg-muted)] ${className}`}>Waiting to dial</span>;
+    }
+    return (
+      <div className={`rounded-xl border border-[var(--border)] bg-[var(--bg-warm)] px-4 py-3 ${className}`}>
+        <p className="text-xs font-semibold text-[var(--fg)]">Waiting to dial</p>
+        <p className="text-[10px] text-[var(--fg-muted)] mt-1">This call was due but has not started. Automatic calling may be off.</p>
+      </div>
+    );
+  }
   if (remainSec <= 0) {
     if (compact) {
       return (

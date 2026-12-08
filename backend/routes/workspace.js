@@ -10,6 +10,7 @@ const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
 const { parseBusinessDetails, provisionWorkspace } = require('../services/onboarding');
 const { normalizeSiteVisits } = require('../services/siteVisits');
+const { isPlatformAdmin } = require('../middleware/access');
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.get('/workspace/me', asyncHandler(async (req, res) => {
     plan: t?.plan || null,
     trialEndsAt: t?.trial_ends_at || null,
     needsOnboarding: !hasWorkspace,
+    isPlatformAdmin: isPlatformAdmin(req),
   });
 }));
 

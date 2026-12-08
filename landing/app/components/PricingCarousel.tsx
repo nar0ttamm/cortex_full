@@ -9,7 +9,7 @@ const PRICING_PLANS = [
     name: "Starter",
     desc: "For small teams turning on AI calling for the first time.",
     features: ["AI calls on every new lead", "Lead board with your own stages", "CSV import", "Call history and transcripts"],
-    price: "3-day free trial",
+    price: "7-day free trial",
     highlighted: false,
   },
   {

@@ -164,7 +164,7 @@ export async function GET(request: NextRequest) {
       err.cause?.code === 'ECONNREFUSED' ||
       err.code === 'ECONNREFUSED';
     const message = isBackendUnreachable
-      ? 'Backend API unreachable. Start your backend server (e.g. port 4000) so the CRM can load leads.'
+      ? 'The CRM server could not be reached. Retry in a moment.'
       : err.message || 'Internal server error';
     console.error('[STATS-API] Error:', error);
     return NextResponse.json({ error: message }, { status: 500 });

@@ -12,7 +12,7 @@ router.get('/tenant/:tenantId', asyncHandler(async (req, res) => {
   if (!sameTenant(req)) return res.status(403).json({ error: 'Tenant mismatch' });
   const { tenantId } = req.params;
   const result = await db.query(
-    'SELECT id, name, slug, status, settings, created_at FROM tenants WHERE id = $1',
+    'SELECT id, name, slug, status, settings, industry, address, gstin, created_at FROM tenants WHERE id = $1',
     [tenantId]
   );
   if (result.rows.length === 0) return res.status(404).json({ error: 'Tenant not found' });
@@ -26,10 +26,16 @@ router.patch('/tenant/:tenantId', asyncHandler(async (req, res) => {
     return res.status(403).json({ error: 'Only admins and managers can change tenant settings' });
   }
   const { tenantId } = req.params;
-  const { name, settings } = req.body;
+  const { name, settings, address, gstin } = req.body;
 
   const existing = await db.query('SELECT id, name, settings FROM tenants WHERE id = $1', [tenantId]);
   if (existing.rows.length === 0) return res.status(404).json({ error: 'Tenant not found' });
+
+  const cleanGstin = typeof gstin === 'string' ? gstin.trim().toUpperCase() : undefined;
+  if (cleanGstin && !/^[0-9A-Z]{15}$/.test(cleanGstin)) {
+    return res.status(400).json({ error: 'A GSTIN has 15 letters and digits.' });
+  }
+  const cleanAddress = typeof address === 'string' ? address.trim().slice(0, 300) : undefined;
 
   const merged = { ...(existing.rows[0].settings || {}), ...(settings || {}) };
   const newName = name || existing.rows[0].name;
@@ -37,10 +43,13 @@ router.patch('/tenant/:tenantId', asyncHandler(async (req, res) => {
   const industry = typeof merged.business_type === 'string' ? merged.business_type.trim() : '';
   const result = await db.query(
     `UPDATE tenants SET name = $1, settings = $2,
-       industry = CASE WHEN $4 <> '' THEN $4 ELSE industry END
+       industry = CASE WHEN $4 <> '' THEN $4 ELSE industry END,
+       address = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE address END,
+       gstin = CASE WHEN $7::boolean THEN NULLIF($8, '') ELSE gstin END
      WHERE id = $3
-     RETURNING id, name, slug, status, settings, industry`,
-    [newName, JSON.stringify(merged), tenantId, industry]
+     RETURNING id, name, slug, status, settings, industry, address, gstin`,
+    [newName, JSON.stringify(merged), tenantId, industry,
+      cleanAddress !== undefined, cleanAddress || '', cleanGstin !== undefined, cleanGstin || '']
   );
   res.json({ tenant: result.rows[0] });
 }));

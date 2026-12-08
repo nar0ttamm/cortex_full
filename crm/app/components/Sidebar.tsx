@@ -25,20 +25,23 @@ const addLeads: NavItem = { href: '/data', label: 'Add leads', icon: <Icon><path
 const projects: NavItem = { href: '/projects', label: 'Projects', icon: <Icon><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></Icon> };
 const campaigns: NavItem = { href: '/campaigns', label: 'Campaigns', icon: <Icon><path d="M4 6h16M4 12h10M4 18h7" /></Icon> };
 const calls: NavItem = { href: '/calls', label: 'Calls', icon: <Icon><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></Icon> };
-const agent: NavItem = { href: '/agent', label: 'AI agent', icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> };
+const messages: NavItem = { href: '/communications', label: 'Messages', icon: <Icon><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></Icon> };
+const platformAdmin: NavItem = { href: '/admin', label: 'Platform admin', match: ['/admin', '/platform'], icon: <Icon><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></Icon> };
+const agent: NavItem = { href: '/agent', label: 'AI agent', match: ['/agent', '/knowledge', '/try-agent'], icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> };
 const visits: NavItem = { href: '/appointments', label: 'Site visits', icon: <Icon><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon> };
-const settings: NavItem = { href: '/settings', label: 'Settings', match: ['/settings', '/tenant', '/integrations', '/team', '/usage', '/billing', '/knowledge'], icon: <Icon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></Icon> };
+const settings: NavItem = { href: '/settings', label: 'Settings', match: ['/settings', '/integrations', '/team', '/usage', '/billing'], icon: <Icon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></Icon> };
 
-export function navForRole(role: string | null | undefined): NavGroup[] {
-  if (role === 'executive') {
-    return [{ label: 'My day', items: [home, leads, visits, calls] }];
-  }
-  return [
-    { label: 'Overview', items: [home] },
-    { label: 'Sales', items: [leads, addLeads, campaigns, projects] },
-    { label: 'Engagement', items: [calls, visits, agent] },
-    { label: 'Workspace', items: [settings] },
-  ];
+export function navForRole(role: string | null | undefined, isPlatformAdmin = false): NavGroup[] {
+  const groups: NavGroup[] = role === 'executive'
+    ? [{ label: 'My day', items: [home, leads, visits, calls] }]
+    : [
+      { label: 'Overview', items: [home] },
+      { label: 'Sales', items: [leads, addLeads, campaigns, projects] },
+      { label: 'Engagement', items: [calls, visits, messages, agent] },
+      { label: 'Workspace', items: [settings] },
+    ];
+  if (isPlatformAdmin) groups.push({ label: 'CortexFlow team', items: [platformAdmin] });
+  return groups;
 }
 
 export const NAV_GROUPS: NavGroup[] = navForRole('admin');
@@ -48,6 +51,20 @@ const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 export function AvailabilitySwitch({ collapsed, compact = false }: { collapsed: boolean; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!API) return;
+    let cancelled = false;
+    void getBackendAuthHeaders()
+      .then((headers) => fetch(`${API}/v1/presence`, { headers, cache: 'no-store' }))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { me?: string | null; people?: { id: string; marked_available?: boolean }[] } | null) => {
+        if (cancelled || !data?.me) return;
+        setOn(Boolean(data.people?.find((p) => p.id === data.me)?.marked_available));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!on || !API) return undefined;
@@ -82,11 +99,18 @@ export function AvailabilitySwitch({ collapsed, compact = false }: { collapsed: 
 export function titleForPath(pathname: string): string | null {
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname.startsWith('/leaderboard')) return 'Leaderboard';
-  if (pathname.startsWith('/admin') || pathname.startsWith('/platform')) return 'Platform';
-  if (pathname.startsWith('/tenant')) return 'Workspace';
-  if (pathname.startsWith('/knowledge')) return 'Knowledge';
+  if (pathname.startsWith('/admin') || pathname.startsWith('/platform')) return 'Platform admin';
+  if (pathname.startsWith('/tenant')) return 'Settings / Workspace';
+  if (pathname.startsWith('/team')) return 'Settings / User management';
+  if (pathname.startsWith('/integrations')) return 'Settings / Connections';
+  if (pathname.startsWith('/usage')) return 'Settings / Usage and plan';
+  if (pathname.startsWith('/billing')) return 'Settings / Billing';
+  if (pathname.startsWith('/knowledge')) return 'AI agent / Knowledge';
   if (pathname.startsWith('/communications')) return 'Messages';
-  if (pathname.startsWith('/try-agent')) return 'Try the agent';
+  if (pathname.startsWith('/try-agent')) return 'AI agent / Try the agent';
+  if (pathname.startsWith('/data')) return 'Leads / Add leads';
+  if (/^\/leads\/[^/]+/.test(pathname)) return 'Leads / Lead';
+  if (/^\/campaigns\/[^/]+/.test(pathname)) return 'Campaigns / Campaign';
   if (pathname.startsWith('/report')) return 'Report a problem';
   for (const group of navForRole('admin')) {
     for (const item of group.items) {
@@ -108,8 +132,9 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
   const { workspace } = useWorkspace();
   const { badge, markSeen } = useNotifications();
   const tenantName = workspace?.tenantName || '';
-  const groups = navForRole(workspace?.role);
-  const settingsHref = workspace?.role === 'executive' ? '/' : '/settings';
+  const groups = navForRole(workspace?.role, workspace?.isPlatformAdmin);
+  const isExecutive = workspace?.role === 'executive';
+  const profileHref = isExecutive ? '/leaderboard' : '/tenant';
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -208,11 +233,11 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
       <div className={`shrink-0 space-y-1 border-t border-[var(--border)] ${collapsed ? 'p-2' : 'p-3'}`}>
         <div className="group/item relative">
           <Link
-            href={settingsHref}
+            href={profileHref}
             onClick={onClose}
-            aria-current={pathname.startsWith('/tenant') ? 'page' : undefined}
+            aria-current={pathname.startsWith(profileHref) ? 'page' : undefined}
             className={`flex items-center gap-2.5 rounded-xl transition-colors ${collapsed ? 'justify-center py-2' : 'px-2.5 py-2'} ${
-              pathname.startsWith('/tenant') ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-warm)]'
+              pathname.startsWith(profileHref) ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-warm)]'
             }`}
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[11px] font-bold text-white">{initials}</span>
@@ -220,7 +245,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-semibold text-[var(--fg)]">{tenantName || 'Your workspace'}</span>
                 <span className="block truncate text-[10px] text-[var(--fg-muted)]">
-                  <span className="capitalize">{workspace?.role || 'member'}</span> · {workspace?.role === 'executive' ? 'Your workspace' : 'Settings'}
+                  <span className="capitalize">{workspace?.role || 'member'}</span> · {isExecutive ? 'Team ranking' : 'Business profile'}
                 </span>
               </span>
             )}
@@ -228,7 +253,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
           {collapsed && (
             <div className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover/item:opacity-100">
               <div className="whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--bg-ink)] px-2.5 py-1.5 text-xs font-medium text-[var(--bg)] shadow-lg">
-                {tenantName || 'Workspace'} settings
+                {tenantName || 'Workspace'} · {isExecutive ? 'Team ranking' : 'Business profile'}
               </div>
             </div>
           )}

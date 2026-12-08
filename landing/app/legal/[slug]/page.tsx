@@ -6,7 +6,7 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
   terms: {
     title: "Terms of Service",
     body: [
-      "These terms are a draft for CortexFlow AI, a calling and CRM product for sales teams in India.",
+      "These terms govern use of CortexFlow AI, a calling and CRM product for sales teams in India.",
       "A workspace owner is responsible for the people they add, the leads they upload, and the calls their workspace places.",
       "Calling stays off until the owner turns it on. CortexFlow does not place calls, send WhatsApp messages, or send email on its own while those switches are off.",
       "The product is provided as available. Outages, carrier failures, and third-party AI services can interrupt a call.",
@@ -35,7 +35,7 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
     body: [
       "Paid plans are not sold inside the product yet. The screen says to contact us before a paid plan starts.",
       "The trial is 7 days. Cancelling means asking us to close the workspace. We do not charge a fee to close a trial.",
-      "If a paid plan is agreed later, the refund terms in that agreement replace this draft.",
+      "If a paid plan is agreed later, the refund terms in that agreement replace this notice.",
     ],
   },
   cookies: {
@@ -64,7 +64,6 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
   if (!page) notFound();
   return (
     <main className="container-page py-16">
-      <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-medium">Draft pending legal review. This is not legal advice.</p>
       <h1 className="mt-8 font-serif text-4xl">{page.title}</h1>
       <div className="mt-6 max-w-2xl space-y-4 text-sm leading-relaxed text-[var(--fg-muted)]">
         {page.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}

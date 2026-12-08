@@ -29,6 +29,31 @@ export function formatCountdownSeconds(totalSeconds: number): string {
 /** True while a row in `calls` is not in a final state */
 export function isCallStatusLive(status: string | undefined | null): boolean {
   const s = (status || '').toLowerCase();
-  return ['initiating', 'ringing', 'answered', 'active'].includes(s);
+  return ['initiating', 'dialing', 'ringing', 'answered', 'active'].includes(s);
+}
+
+const OUTCOME_LABELS: Record<string, string> = {
+  appointment_booked: 'Site visit booked',
+  screened_no_answer: 'Screened, no answer',
+  unreachable: 'Unreachable',
+  lost_connection: 'Line dropped',
+  not_interested: 'Not interested',
+  interested: 'Interested',
+  technical_failure: 'Technical problem',
+  callback: 'Callback requested',
+  dial_failed: 'Could not dial',
+  no_answer: 'No answer',
+  user_busy: 'Busy',
+  voicemail_or_machine: 'Voicemail',
+  request_transfer: 'Asked for a person',
+  wrong_number: 'Wrong number',
+  do_not_call: 'Asked not to be called',
+  unknown: 'Not recorded',
+};
+
+/** Plain-language label for a call outcome key. */
+export function outcomeLabel(outcome: string | null | undefined): string {
+  if (!outcome) return '—';
+  return OUTCOME_LABELS[outcome] || outcome.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 

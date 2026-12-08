@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { usePathname } from 'next/navigation';
 
 export interface LeadNotification {
   id: string;
@@ -75,11 +76,17 @@ export function useLeadNotifications(): NotificationState {
     } catch (_) {}
   }, []);
 
+  const pathname = usePathname();
+  const onAuthPage = /^\/(login|signup|reset-password|auth|welcome|legal)(\/|$)/.test(pathname || '');
+
   useEffect(() => {
-    fetchNew();
-    const interval = setInterval(fetchNew, 12000);
+    if (onAuthPage) return undefined;
+    void fetchNew();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchNew();
+    }, 30000);
     return () => clearInterval(interval);
-  }, [fetchNew]);
+  }, [fetchNew, onAuthPage]);
 
   const markSeen = useCallback(() => setBadge(0), []);
   const dismissToast = useCallback((id: string) => setToasts(prev => prev.filter(t => t.id !== id)), []);

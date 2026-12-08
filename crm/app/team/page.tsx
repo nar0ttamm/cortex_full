@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 
 type TeamRef = { id: string; name: string };
 
@@ -66,7 +67,7 @@ function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-md cf-card p-6 shadow-[var(--shadow-lg)]">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto cf-card p-6 shadow-[var(--shadow-lg)]">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
             <h3 className="font-serif text-2xl text-[var(--fg)]">{title}</h3>
@@ -96,8 +97,29 @@ export default function TeamPage() {
   const [detail, setDetail] = useState<TeamDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const { workspace } = useWorkspace();
+  const myRole = workspace?.role || null;
+  const myUserId = workspace?.userId || null;
 
   const API = process.env.NEXT_PUBLIC_API_URL || '';
+
+  const updatePerson = async (u: UserProfile, patch: { role?: string; isActive?: boolean }) => {
+    setError('');
+    try {
+      const res = await fetch(`${API}/v1/users/${u.user_id}`, {
+        method: 'PATCH',
+        headers: await getBackendAuthHeaders(),
+        body: JSON.stringify({ tenantId, ...patch }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not update this person');
+      setNotice(patch.isActive === false ? `${u.full_name} can no longer sign in.` : patch.isActive ? `${u.full_name} can sign in again.` : `${u.full_name} is now ${patch.role}.`);
+      await fetchData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update this person');
+    }
+  };
 
   const fetchData = useCallback(async () => {
     try {
@@ -113,8 +135,13 @@ export default function TeamPage() {
         fetch(`${API}/v1/teams?tenantId=${tid}`, { headers }),
       ]);
 
+      if (!usersRes.ok || !teamsRes.ok) setError('Some of your team could not be loaded. Refresh the page to try again.');
       if (usersRes.ok) setUsers((await usersRes.json()).users || []);
-      if (teamsRes.ok) setTeams((await teamsRes.json()).teams || []);
+      if (teamsRes.ok) {
+        const list: Team[] = (await teamsRes.json()).teams || [];
+        setTeams(list);
+        setSelectedTeamId((cur) => (cur && list.some((t) => t.id === cur) ? cur : (window.innerWidth >= 1024 ? list[0]?.id ?? null : null)));
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -161,7 +188,7 @@ export default function TeamPage() {
       </button>
       <button
         onClick={() => setShowCreateUser(true)}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--accent-soft)] text-[var(--accent)] rounded-lg text-xs font-semibold border border-[var(--accent)]/20 hover:bg-[var(--accent)] hover:text-white transition-colors"
+        className="cf-btn-primary !px-3 !py-1.5 text-xs"
       >
         Add person
       </button>
@@ -169,14 +196,18 @@ export default function TeamPage() {
   );
 
   return (
-    <AppShell title="Team" actions={actions}>
+    <AppShell title="User management" actions={actions}>
       <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
+        <div>
+          <p className="eyebrow mb-1.5">Settings</p>
+          <h1 className="font-serif text-3xl leading-tight text-[var(--fg)]">User management</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--fg-muted)]">Add your salespeople, group them into teams, and give each team its projects.</p>
+        </div>
         <div className="cf-card p-5">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-muted)]">How this works</p>
-          <h2 className="mt-1 font-serif text-xl text-[var(--fg)]">Workspace → team → people → project</h2>
           <p className="mt-2 text-sm leading-relaxed text-[var(--fg-muted)]">
-            A <span className="font-semibold text-[var(--fg)]">team</span> is the sales group that owns campaigns.
-            Add people to a team, then assign that team when you create a project. Workspace roles (admin / manager / executive) control permissions; team membership controls who works which campaigns.
+            A <span className="font-semibold text-[var(--fg)]">team</span> is a group of salespeople. Each project is worked by one team.
+            The <span className="font-semibold text-[var(--fg)]">role</span> decides what a person can do: admins control everything, managers run teams and projects, executives work the leads given to them.
           </p>
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
@@ -197,7 +228,16 @@ export default function TeamPage() {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError('')} className="text-xs font-semibold underline">Dismiss</button>
+          </div>
+        )}
+        {notice && (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-[var(--teal)]/30 bg-[var(--teal-soft)] px-4 py-3 text-sm text-[var(--teal)]">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice('')} className="text-xs font-semibold underline">OK</button>
+          </div>
         )}
 
         <div className="flex gap-1 p-1 bg-[var(--bg-warm)] rounded-xl w-fit">
@@ -207,7 +247,7 @@ export default function TeamPage() {
           ] as const).map((tab) => (
             <button
               key={tab.id}
-              onClick={() => { setActiveTab(tab.id); setSelectedTeamId(null); }}
+              onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === tab.id
                   ? 'bg-[var(--bg-elevated)] text-[var(--fg)] dark:text-white shadow-sm'
@@ -283,9 +323,11 @@ export default function TeamPage() {
                   <TeamDetailPanel
                     detail={detail}
                     unassignedPeople={unassignedPeople}
+                    allPeople={users}
                     tenantId={tenantId}
                     api={API}
                     onChanged={() => { fetchData(); loadDetail(detail.team.id); }}
+                    onDeleted={() => { setSelectedTeamId(null); setNotice('Team deleted.'); fetchData(); }}
                     onError={setError}
                   />
                 )}
@@ -302,20 +344,58 @@ export default function TeamPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-[var(--fg)] text-sm">{user.full_name}</p>
-                    {!user.is_active && <span className="text-[10px] px-1.5 py-0.5 rounded border border-red-500/20 text-red-500">Inactive</span>}
+                    {!user.is_active && <span className="text-[10px] px-1.5 py-0.5 rounded border border-red-500/20 text-red-500">Switched off</span>}
                   </div>
                   <p className="text-xs text-[var(--fg-muted)]">{user.email}</p>
                   {user.position && <p className="text-xs text-[var(--fg-muted)] mt-0.5">{user.position}</p>}
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-[50%]">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-[60%]">
                   {(user.teams || []).map((t) => (
                     <span key={t.id} className="text-[11px] bg-[var(--bg)] border border-[var(--border)] px-2 py-0.5 rounded-lg text-[var(--fg-muted)]">
                       {t.name}
                     </span>
                   ))}
-                  <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${ROLE_COLORS[user.role] || ROLE_COLORS.executive}`}>
-                    {user.role}
-                  </span>
+                  {(() => {
+                    const isSelf = user.user_id === myUserId;
+                    const canEdit = !isSelf && (myRole === 'admin' || (myRole === 'manager' && user.role !== 'admin'));
+                    if (!canEdit) {
+                      return (
+                        <span className={`text-[11px] font-semibold capitalize px-2.5 py-1 rounded-lg border ${ROLE_COLORS[user.role] || ROLE_COLORS.executive}`} title={ROLE_HELP[user.role]}>
+                          {user.role}{isSelf ? ' (you)' : ''}
+                        </span>
+                      );
+                    }
+                    return (
+                      <>
+                        <label className="sr-only" htmlFor={`role-${user.id}`}>Role for {user.full_name}</label>
+                        <select
+                          id={`role-${user.id}`}
+                          value={user.role}
+                          onChange={(e) => {
+                            const role = e.target.value;
+                            if (!window.confirm(`Make ${user.full_name} ${role === 'admin' ? 'an admin' : `a ${role}`}? ${ROLE_HELP[role]}.`)) return;
+                            void updatePerson(user, { role });
+                          }}
+                          className="cf-input !w-auto !rounded-lg !py-1 !text-xs"
+                        >
+                          {myRole === 'admin' && <option value="admin">Admin</option>}
+                          <option value="manager">Manager</option>
+                          <option value="executive">Executive</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const off = user.is_active;
+                            if (off && !window.confirm(`Switch off ${user.full_name}? They will not be able to sign in. Their leads stay.`)) return;
+                            void updatePerson(user, { isActive: !off });
+                          }}
+                          className={`text-[11px] font-semibold ${user.is_active ? 'text-red-600 dark:text-red-400' : 'text-[var(--teal)]'}`}
+                        >
+                          {user.is_active ? 'Switch off' : 'Switch on'}
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             ))}
@@ -349,17 +429,57 @@ export default function TeamPage() {
 }
 
 function TeamDetailPanel({
-  detail, unassignedPeople, tenantId, api, onChanged, onError,
+  detail, unassignedPeople, allPeople, tenantId, api, onChanged, onDeleted, onError,
 }: {
   detail: TeamDetail;
   unassignedPeople: UserProfile[];
+  allPeople: UserProfile[];
   tenantId: string;
   api: string;
   onChanged: () => void;
+  onDeleted: () => void;
   onError: (msg: string) => void;
 }) {
   const [adding, setAdding] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ name: string; description: string; managerId: string } | null>(null);
+
+  useEffect(() => { setEditing(null); setAdding(''); }, [detail.team.id]);
+
+  async function saveTeam() {
+    if (!editing || !editing.name.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${api}/v1/teams/${detail.team.id}`, {
+        method: 'PATCH',
+        headers: await getBackendAuthHeaders(),
+        body: JSON.stringify({ tenantId, name: editing.name.trim(), description: editing.description.trim(), managerId: editing.managerId || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save the team');
+      setEditing(null);
+      onChanged();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Could not save the team');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteTeam() {
+    if (!window.confirm(`Delete the team ${detail.team.name}? People stay in the workspace; only the group is removed.`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${api}/v1/teams/${detail.team.id}`, { method: 'DELETE', headers: await getBackendAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete the team');
+      onDeleted();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Could not delete the team');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addExisting() {
     if (!adding) return;
@@ -381,7 +501,8 @@ function TeamDetailPanel({
     }
   }
 
-  async function removeMember(userProfileId: string) {
+  async function removeMember(userProfileId: string, name: string) {
+    if (!window.confirm(`Take ${name} off ${detail.team.name}? They stay in the workspace.`)) return;
     setBusy(true);
     try {
       const res = await fetch(`${api}/v1/teams/${detail.team.id}/members/${userProfileId}?tenantId=${tenantId}`, {
@@ -402,12 +523,40 @@ function TeamDetailPanel({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="font-serif text-2xl text-[var(--fg)]">{detail.team.name}</h3>
-        {detail.team.description && (
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">{detail.team.description}</p>
-        )}
-      </div>
+      {editing ? (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void saveTeam(); }}>
+          <label className="block text-xs text-[var(--fg-muted)]">Team name
+            <input className="cf-input mt-1 w-full" required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+          </label>
+          <label className="block text-xs text-[var(--fg-muted)]">What this team covers
+            <input className="cf-input mt-1 w-full" value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} placeholder="Optional" />
+          </label>
+          <label className="block text-xs text-[var(--fg-muted)]">Team lead
+            <select className="cf-input mt-1 w-full" value={editing.managerId} onChange={(e) => setEditing({ ...editing, managerId: e.target.value })}>
+              <option value="">Keep as it is</option>
+              {allPeople.filter((u) => u.is_active).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy || !editing.name.trim()} className="cf-btn-primary !px-4 !py-2 text-sm">{busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" onClick={() => setEditing(null)} className="cf-btn-secondary !px-4 !py-2 text-sm">Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-serif text-2xl text-[var(--fg)]">{detail.team.name}</h3>
+            <p className="mt-1 text-sm text-[var(--fg-muted)]">
+              {detail.team.manager_name ? `Team lead: ${detail.team.manager_name}` : 'No team lead yet'}
+              {detail.team.description ? ` · ${detail.team.description}` : ''}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-3 text-xs font-semibold">
+            <button type="button" className="text-[var(--fg-muted)] hover:text-[var(--fg)]" onClick={() => setEditing({ name: detail.team.name, description: detail.team.description || '', managerId: detail.team.manager_id || '' })}>Edit</button>
+            <button type="button" disabled={busy} className="text-red-600 dark:text-red-400" onClick={() => void deleteTeam()}>Delete</button>
+          </div>
+        </div>
+      )}
 
       <div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-muted)] mb-2">People</p>
@@ -422,10 +571,10 @@ function TeamDetailPanel({
                 <p className="text-[11px] text-[var(--fg-muted)] truncate">{m.email}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10px] uppercase tracking-wide text-[var(--fg-muted)]">{m.role}</span>
+                <span className="text-[10px] uppercase tracking-wide text-[var(--fg-muted)]">{m.workspace_role || m.role}</span>
                 <button
                   disabled={busy}
-                  onClick={() => removeMember(m.user_profile_id)}
+                  onClick={() => removeMember(m.user_profile_id, m.full_name)}
                   className="text-[11px] text-[var(--fg-muted)] hover:text-red-500"
                 >
                   Remove
@@ -465,7 +614,7 @@ function TeamDetailPanel({
           <ul className="space-y-1">
             {detail.projects.map((p) => (
               <li key={p.id} className="flex items-center justify-between text-sm">
-                <span className="text-[var(--fg)]">{p.name}</span>
+                <Link href={`/leads?project=${p.id}`} className="text-[var(--fg)] hover:text-[var(--accent)]">{p.name}</Link>
                 <span className="text-[11px] capitalize text-[var(--fg-muted)]">{p.status}</span>
               </li>
             ))}

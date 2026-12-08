@@ -111,7 +111,7 @@ export function CalendarView({ appointments, onRefreshAppointments }: { appointm
   return (
     <div className="space-y-3">
       {google && !google.connected && (
-        <Notice>Showing CortexFlow appointments only. <Link href="/integrations#calendar" className="font-semibold underline">Connect Google Calendar</Link> to see your other meetings here and keep both in sync.</Notice>
+        <Notice>Showing CortexFlow site visits only. <Link href="/integrations#calendar" className="font-semibold underline">Connect Google Calendar</Link> to see your other meetings here too.</Notice>
       )}
       {google?.needs_reconnect && <Notice tone="warn">Google Calendar access expired. <Link href="/integrations#calendar" className="font-semibold underline">Reconnect</Link> to resume two-way sync.</Notice>}
       {error && <Notice tone="warn">{error}</Notice>}
@@ -186,6 +186,9 @@ export function CalendarView({ appointments, onRefreshAppointments }: { appointm
               </li>
             ))}
           </ul>
+        )}
+        {dayEntries(selectedDay).some((e) => e.kind === 'appointment') && (
+          <p className="mt-2 text-xs text-[var(--fg-muted)]">To reschedule, confirm, or mark a visit done, switch to List at the top.</p>
         )}
       </div>
     </div>

@@ -167,6 +167,7 @@ async function buildCallContext({ tenantId, leadId, campaignId = null }) {
     },
     agent: agent ? {
       name: agent.agent_name,
+      agent_gender: agent.agent_gender || 'female',
       introduction: agent.introduction,
       voice_id: agent.voice_id,
       voice_style: agent.voice_style,

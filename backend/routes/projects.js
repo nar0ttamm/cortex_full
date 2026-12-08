@@ -178,6 +178,11 @@ router.patch('/projects/:id', requireRole(), asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { tenantId, name, description, status, teamId } = req.body;
 
+  if (teamId) {
+    const team = await db.query('SELECT id FROM teams WHERE id = $1 AND tenant_id = $2', [teamId, tenantId]);
+    if (!team.rows.length) return res.status(400).json({ error: 'That team is not in this workspace' });
+  }
+
   const result = await db.query(
     `UPDATE projects
      SET name = COALESCE($1, name),
@@ -374,6 +379,23 @@ router.patch('/teams/:id', asyncHandler(async (req, res) => {
 
   if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
   return res.json({ team: result.rows[0] });
+}));
+
+// DELETE /v1/teams/:id
+router.delete('/teams/:id', asyncHandler(async (req, res) => {
+  if (!['admin', 'manager'].includes(req.role)) {
+    return res.status(403).json({ error: 'Only admins and managers can delete teams' });
+  }
+  const used = await db.query(
+    'SELECT COUNT(*)::int AS n FROM projects WHERE team_id = $1 AND tenant_id = $2',
+    [req.params.id, req.tenantId]
+  );
+  if (used.rows[0].n > 0) {
+    return res.status(409).json({ error: `This team runs ${used.rows[0].n} project(s). Move those projects to another team first.` });
+  }
+  const result = await db.query('DELETE FROM teams WHERE id = $1 AND tenant_id = $2 RETURNING id', [req.params.id, req.tenantId]);
+  if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
+  return res.json({ success: true });
 }));
 
 // GET /v1/teams/:id/members

@@ -8,6 +8,7 @@ import { HorizontalBars, CHART_COLORS } from '../components/dashboard/DashboardA
 import { useTenantId } from '@/app/hooks/useTenantId';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import type { CallMetrics } from '@/types';
+import { outcomeLabel } from '@/lib/callStatusUi';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -117,8 +118,9 @@ export default function UsagePage() {
     <AppShell>
       <Page>
         <PageHeader
-          title="Usage"
-          description="What this workspace used, counted from call and message records. System failures are shown separately and are not usage."
+          eyebrow="Settings"
+          title="Usage and plan"
+          description="What your workspace used this month. Calls that failed on our side are shown separately and never count."
           actions={
             <div className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
               <button type="button" onClick={() => setMonth((m) => shiftMonth(m, -1))} className="rounded-full px-2.5 py-1 text-sm text-[var(--fg-muted)] hover:text-[var(--fg)]" aria-label="Previous month">‹</button>
@@ -141,32 +143,32 @@ export default function UsagePage() {
               {u.trial_ends_at && new Date(u.trial_ends_at) > new Date() && <> · Trial ends {new Date(u.trial_ends_at).toLocaleDateString('en-IN')}</>}
               {' · '}
               {Object.keys(limits).length
-                ? 'Allowances below come from your workspace limits.'
-                : 'No usage limits are configured for this workspace, so nothing is capped and no allowance is shown.'}
+                ? 'The amounts left below come from your plan.'
+                : 'Your workspace has no limits set, so nothing is capped.'}
             </Notice>
 
             <MetricGroup title="AI calling" columns={5}>
-              <Metric label="Calls attempted" value={fmtNumber(u.calls.attempted)} hint={limitHint(u.calls.attempted, limits.ai_calls) || 'Accepted by the voice service'} />
+              <Metric label="Calls attempted" value={fmtNumber(u.calls.attempted)} hint={limitHint(u.calls.attempted, limits.ai_calls) || 'Calls the AI tried to place'} />
               <Metric label="Connected" value={fmtNumber(u.calls.connected)} hint={`${fmtPct(u.calls.connected, u.calls.attempted)} pickup`} tone="teal" />
               <Metric label="Billable minutes" value={fmtMinutes(u.calls.billable_minutes)} hint={limitHint(u.calls.billable_minutes, limits.call_minutes) || 'Calls of 10s or more, in 30s steps'} tone="accent" />
               <Metric label="Average talk time" value={fmtDuration(u.calls.avg_duration_seconds)} hint={`${fmtNumber(u.calls.no_answer)} no answer or busy`} />
-              <Metric label="System failures" value={fmtNumber(u.calls.system_failed)} hint="Not billed. Never reached the carrier." tone={u.calls.system_failed ? 'danger' : 'default'} href="/calls?view=failed" />
+              <Metric label="System failures" value={fmtNumber(u.calls.system_failed)} hint="Not billed. The call never went out." tone={u.calls.system_failed ? 'danger' : 'default'} href="/calls?view=failed" />
             </MetricGroup>
 
             <MetricGroup title="Messages and workspace" columns={5}>
               <Metric label="Emails sent" value={fmtNumber(u.messages.email_sent)} hint={u.messages.email_failed ? `${u.messages.email_failed} failed` : limitHint(u.messages.email_sent, limits.emails)} />
               <Metric label="WhatsApp sent" value={fmtNumber(u.messages.whatsapp_sent)} hint={u.messages.whatsapp_failed ? `${u.messages.whatsapp_failed} failed` : limitHint(u.messages.whatsapp_sent, limits.whatsapp)} />
-              <Metric label="Appointments booked" value={fmtNumber(u.appointments_booked)} />
+              <Metric label="Site visits booked" value={fmtNumber(u.appointments_booked)} href="/appointments" />
               <Metric label="Leads created" value={fmtNumber(u.leads_created)} hint={limitHint(u.leads_created, limits.leads)} />
               <Metric label="Active users" value={fmtNumber(u.active_users)} hint={limitHint(u.active_users, limits.users)} />
             </MetricGroup>
 
             <div className="grid gap-6 lg:grid-cols-2">
-              <Section title="Call outcomes" description="Calls that reached the carrier this month.">
+              <Section title="How calls ended" description="Calls that went out this month.">
                 {u.calls.outcomes.length === 0 ? (
                   <p className="py-6 text-center text-sm text-[var(--fg-muted)]">No AI calls this month.</p>
                 ) : (
-                  <HorizontalBars data={u.calls.outcomes.map((o, i) => ({ label: o.outcome.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), value: o.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+                  <HorizontalBars data={u.calls.outcomes.map((o, i) => ({ label: outcomeLabel(o.outcome), value: o.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
                 )}
               </Section>
 
@@ -198,7 +200,7 @@ export default function UsagePage() {
               </Section>
             </div>
 
-            <Section title="Call quality" description="Measured by the voice agent on calls that logged analytics.">
+            <Section title="Call quality" description="Measured by the AI agent during calls.">
               {!quality || !quality.total_calls ? (
                 <p className="py-4 text-center text-sm text-[var(--fg-muted)]">No call-quality data for this month.</p>
               ) : (
@@ -221,7 +223,7 @@ export default function UsagePage() {
             </Section>
 
             {(u.ai_tokens.input_estimated > 0 || u.ledger.length > 0) && (
-              <Section title="Metered provider usage" description="Recorded by the messaging and AI adapters.">
+              <Section title="Other usage" description="Messages and AI work counted by our providers.">
                 <ul className="grid gap-3 text-sm sm:grid-cols-3">
                   {u.ai_tokens.input_estimated > 0 && <li>AI input tokens (estimated): <span className="font-semibold">{fmtNumber(u.ai_tokens.input_estimated)}</span></li>}
                   {u.ai_tokens.output_estimated > 0 && <li>AI output tokens (estimated): <span className="font-semibold">{fmtNumber(u.ai_tokens.output_estimated)}</span></li>}
@@ -233,7 +235,7 @@ export default function UsagePage() {
             )}
 
             <p className="text-xs text-[var(--fg-muted)]">
-              Need higher limits or a different plan? Contact CortexFlow from <Link href="/tenant" className="underline">Settings</Link>. No charges are made from this page.
+              Need higher limits or a different plan? See <Link href="/billing" className="underline">Billing</Link> or <Link href="/report" className="underline">contact CortexFlow</Link>. Nothing is charged from this page.
             </p>
           </div>
         ) : null}

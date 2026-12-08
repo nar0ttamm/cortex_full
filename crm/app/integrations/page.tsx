@@ -41,8 +41,29 @@ const WEBHOOK_HELP: Record<string, string> = {
 const NATIVE_KEYS = new Set(['meta_lead_ads', 'google_lead_forms']);
 
 function when(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return 'Not yet';
   return new Date(value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+const LOG_STATUS: Record<string, string> = {
+  success: 'Lead added',
+  duplicate: 'Already in CRM',
+  test: 'Test',
+  rejected: 'Turned away',
+  error: 'Error',
+  failed: 'Error',
+  received: 'Received',
+};
+
+function logStatus(status: string) {
+  return LOG_STATUS[status] || status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
+}
+
+function sourceName(key: string) {
+  if (key === 'meta_lead_ads' || key.startsWith('meta_')) return 'Facebook / Instagram';
+  if (key === 'google_lead_forms') return 'Google Ads';
+  const text = key.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function statusTone(status: string): 'teal' | 'gold' | 'danger' | 'muted' {
@@ -150,7 +171,7 @@ export default function IntegrationsPage() {
     const q = new URLSearchParams(window.location.search);
     const ok = q.get('success');
     const err = q.get('error');
-    if (ok === 'google_calendar_connected') setNotice({ tone: 'success', text: 'Google Calendar is connected. Choose which calendar receives appointments.' });
+    if (ok === 'google_calendar_connected') setNotice({ tone: 'success', text: 'Google Calendar is connected. Choose which calendar receives site visits.' });
     if (ok === 'meta_connected') setNotice({ tone: 'success', text: 'Meta is connected. Load your Pages and choose which ones send leads.' });
     if (err) {
       const map: Record<string, string> = {
@@ -158,7 +179,7 @@ export default function IntegrationsPage() {
         google_calendar_state: 'The Google sign-in link expired. Start the connection again.',
         google_calendar_token_failed: 'Google did not complete the connection. Try again.',
       };
-      setNotice({ tone: 'warn', text: map[err] || `The connection was not completed (${err}).` });
+      setNotice({ tone: 'warn', text: map[err] || 'The connection was not completed. Try again.' });
     }
     if (ok || err) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
   }, []);
@@ -193,8 +214,9 @@ export default function IntegrationsPage() {
     <AppShell>
       <Page>
         <PageHeader
-          title="Integrations"
-          description="Connect your business calendar and the places your leads come from. Credentials stay on the CortexFlow server; the browser never sees tokens."
+          eyebrow="Settings"
+          title="Connections"
+          description="Connect your calendar, messaging, and the places your leads come from. Passwords and keys stay on our server, never in your browser."
           actions={<button type="button" onClick={() => void load()} className={secondary}>Refresh</button>}
         />
 
@@ -211,7 +233,7 @@ export default function IntegrationsPage() {
               <CardShell
                 title="Google Calendar"
                 logo={<GoogleCalendarLogo />}
-                kind="Native OAuth · one calendar for the whole business"
+                kind="One calendar for the whole business"
                 status={calStatus}
                 actions={canManage ? (
                   <>
@@ -230,7 +252,7 @@ export default function IntegrationsPage() {
                         type="button"
                         disabled={busy !== null}
                         onClick={() => {
-                          if (!window.confirm('Disconnect Google Calendar? New appointments will stay in CortexFlow but will not appear on Google.')) return;
+                          if (!window.confirm('Disconnect Google Calendar? New site visits will stay in CortexFlow but will not appear on Google.')) return;
                           void run('disconnect-cal', async () => { await call('/v1/google-calendar/disconnect', { method: 'DELETE' }); setCalendars([]); await load(); });
                         }}
                         className={danger}
@@ -242,20 +264,20 @@ export default function IntegrationsPage() {
                 ) : undefined}
               >
                 {!platform?.google_calendar_ready && (
-                  <p className="text-[var(--gold)]">Google sign-in is not configured on the server yet, so the connect button is disabled.</p>
+                  <p className="text-[var(--gold)]">Google Calendar connection is not switched on for CortexFlow yet. Site visits still work and stay in CortexFlow.</p>
                 )}
                 {cal?.connected ? (
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
                     <div><dt className="text-[var(--fg-muted)]">Account</dt><dd className="font-medium text-[var(--fg)]">{cal.account_email || 'Unknown'}</dd></div>
                     <div><dt className="text-[var(--fg-muted)]">Calendar</dt><dd className="truncate font-medium text-[var(--fg)]">{cal.calendar_id === 'primary' ? 'Primary' : cal.calendar_id}</dd></div>
-                    <div><dt className="text-[var(--fg-muted)]">Appointments on Google</dt><dd className="font-medium text-[var(--fg)]">{cal.events_synced ?? 0}</dd></div>
+                    <div><dt className="text-[var(--fg-muted)]">Visits on Google</dt><dd className="font-medium text-[var(--fg)]">{cal.events_synced ?? 0}</dd></div>
                     <div><dt className="text-[var(--fg-muted)]">Last sync</dt><dd className="font-medium text-[var(--fg)]">{when(cal.last_synced_at)}</dd></div>
                   </dl>
                 ) : (
-                  <p>Appointments booked by the AI or your team are added to this calendar automatically. Google does not email attendees on CortexFlow’s behalf.</p>
+                  <p>Site visits booked by the AI or your team are added to this calendar on their own. Google does not email the lead.</p>
                 )}
                 {cal?.needs_reconnect && <p className="text-red-600 dark:text-red-400">{cal.last_error || 'Google access expired or was revoked. Reconnect to resume syncing.'}</p>}
-                {(cal?.events_failing ?? 0) > 0 && <p className="text-[var(--gold)]">{cal!.events_failing} upcoming appointment(s) could not be added to Google. Open Appointments to retry.</p>}
+                {(cal?.events_failing ?? 0) > 0 && <p className="text-[var(--gold)]">{cal!.events_failing} upcoming site visit(s) could not be added to Google. Open Site visits to retry.</p>}
                 {calendars.length > 0 && (
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <label htmlFor="cal-pick" className="sr-only">Business calendar</label>
@@ -265,7 +287,7 @@ export default function IntegrationsPage() {
                       void run('cal-save', async () => {
                         await call('/v1/google-calendar/calendar', { method: 'POST', body: JSON.stringify({ calendarId }) });
                         setCalendars([]);
-                        setNotice({ tone: 'success', text: 'Business calendar saved. New appointments go to this calendar.' });
+                        setNotice({ tone: 'success', text: 'Business calendar saved. New site visits go to this calendar.' });
                         await load();
                       });
                     }}>
@@ -287,7 +309,7 @@ export default function IntegrationsPage() {
                 <CardShell
                   title="Meta Lead Ads"
                   logo={<MetaLogo />}
-                  kind="Native OAuth · Facebook and Instagram lead forms"
+                  kind="Facebook and Instagram lead forms"
                   status={meta?.connected ? <Badge tone="teal">{meta.pages?.length || 0} Page(s)</Badge> : <Badge tone="muted">Not connected</Badge>}
                   actions={canManage ? (
                     <>
@@ -310,9 +332,9 @@ export default function IntegrationsPage() {
                     </>
                   ) : undefined}
                 >
-                  {!platform?.meta_ready && <p className="text-[var(--gold)]">Meta app credentials are not configured on the server yet.</p>}
-                  <p>Leads are fetched from Meta when a form is submitted, verified by signature, deduplicated by phone, and tagged with the Page and form.</p>
-                  {lastEvent.meta_lead_ads && <p className="text-xs">Last lead event: {when(lastEvent.meta_lead_ads.created_at)}</p>}
+                  {!platform?.meta_ready && <p className="text-[var(--gold)]">Facebook lead forms are not switched on for CortexFlow yet. Use a source below, such as Zapier, in the meantime.</p>}
+                  <p>When someone fills your Facebook or Instagram form, the lead lands here within seconds. Repeat phone numbers are not added twice.</p>
+                  {lastEvent.meta_lead_ads && <p className="text-xs">Last lead received: {when(lastEvent.meta_lead_ads.created_at)}</p>}
                   {pages.length > 0 && (
                     <div className="space-y-2 rounded-xl bg-[var(--bg-warm)] p-3">
                       {pages.map((p) => (
@@ -365,17 +387,21 @@ export default function IntegrationsPage() {
                 <CardShell
                   title="Google Ads lead forms"
                   logo={<GoogleAdsLogo />}
-                  kind="Native lead-form webhook with a private key"
+                  kind="Lead forms on your Google ads"
                   status={googleAds ? <Badge tone="teal">Key saved</Badge> : <Badge tone="muted">Not set up</Badge>}
                 >
-                  <p>In Google Ads, open your lead form asset → Export leads → Webhook. Paste the URL below and the same key you save here. Google’s “Send test data” is accepted and logged but never added as a lead.</p>
+                  <ol className="list-decimal space-y-1 pl-5">
+                    <li>Pick a private key below and save it.</li>
+                    <li>In Google Ads, open your lead form, choose Export leads, then Webhook.</li>
+                    <li>Paste the link shown here and the same key. Google test leads are logged but never added.</li>
+                  </ol>
                   {(googleUrl || googleAds) && platform?.backend_url && (
                     <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-warm)] px-3 py-2">
                       <code className="min-w-0 flex-1 truncate text-xs text-[var(--fg)]">{googleUrl || `${platform.backend_url}/v1/google-ads/lead/${tenantId}`}</code>
                       <Copy text={googleUrl || `${platform.backend_url}/v1/google-ads/lead/${tenantId}`} />
                     </div>
                   )}
-                  {lastEvent.google_lead_forms && <p className="text-xs">Last event: {when(lastEvent.google_lead_forms.created_at)} · {lastEvent.google_lead_forms.status}</p>}
+                  {lastEvent.google_lead_forms && <p className="text-xs">Last lead received: {when(lastEvent.google_lead_forms.created_at)}{lastEvent.google_lead_forms.status ? ` · ${logStatus(lastEvent.google_lead_forms.status)}` : ''}</p>}
                   {canManage && (
                     <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => {
                       e.preventDefault();
@@ -389,15 +415,15 @@ export default function IntegrationsPage() {
                     }}>
                       <label htmlFor="gads-key" className="sr-only">Webhook key</label>
                       <input id="gads-key" type="password" minLength={8} required value={googleKey} onChange={(e) => setGoogleKey(e.target.value)} placeholder={googleAds ? 'Enter a new key to replace it' : 'Choose a key, at least 8 characters'} className="cf-input !rounded-full !py-2 text-sm" />
-                      <button type="submit" disabled={busy !== null} className={primary}>Save key</button>
+                      <button type="submit" disabled={busy !== null} className={`${primary} shrink-0 whitespace-nowrap`}>Save key</button>
                     </form>
                   )}
                 </CardShell>
               </div>
 
-              <Section title="Webhook sources" description="Website forms, Zapier, Make, and lead marketplaces. These are secure webhooks, not native API connections.">
+              <Section title="Other lead sources" description="Your website form, Zapier, Make, IndiaMART, Justdial, and more. Each one gets its own private link.">
                 {webhookSources.length === 0 ? (
-                  <EmptyState title="No webhook sources yet" description="Add one below to get a private URL and secret." />
+                  <EmptyState title="No sources added yet" description="Pick one below to get a private link for it." />
                 ) : (
                   <ul className="divide-y divide-[var(--border)]">
                     {webhookSources.map((src) => {
@@ -410,7 +436,7 @@ export default function IntegrationsPage() {
                               <div className="min-w-0">
                               <p className="text-sm font-semibold text-[var(--fg)]">{src.label}</p>
                               <p className="text-xs text-[var(--fg-muted)]">
-                                {WEBHOOK_HELP[src.integration_key] || 'Post JSON to this URL.'} Last event: {when(last?.created_at)}{last ? ` · ${last.status}` : ''}
+                                {WEBHOOK_HELP[src.integration_key] || 'Send leads to this link.'} {last ? `Last lead received: ${when(last.created_at)}${last.status ? ` · ${logStatus(last.status)}` : ''}` : 'Nothing received yet.'}
                               </p>
                               </div>
                             </div>
@@ -446,7 +472,10 @@ export default function IntegrationsPage() {
                             <code className="min-w-0 flex-1 truncate text-xs text-[var(--fg)]">{src.webhook_url}</code>
                             <Copy text={src.webhook_url} />
                           </div>
-                          <p className="text-xs text-[var(--fg-muted)]">Authenticate with the header <code>x-webhook-secret: &lt;secret&gt;</code> or <code>Authorization: Bearer &lt;secret&gt;</code>. Duplicates are matched by phone, then email.</p>
+                          <details className="text-xs text-[var(--fg-muted)]">
+                            <summary className="cursor-pointer font-medium text-[var(--fg)]">For your developer</summary>
+                            <p className="mt-1">Send the secret in the header <code>x-webhook-secret</code> or as <code>Authorization: Bearer</code>. Repeat leads are matched by phone, then email.</p>
+                          </details>
                           {secrets[src.integration_key] && (
                             <div className="flex items-center gap-2 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold-soft)] px-3 py-2">
                               <code className="min-w-0 flex-1 break-all text-xs text-[var(--fg)]">{secrets[src.integration_key]}</code>
@@ -462,12 +491,12 @@ export default function IntegrationsPage() {
 
                 {canManage && available.length > 0 && (
                   <div className="mt-5 border-t border-[var(--border)] pt-4">
-                    <p className="mb-2 text-xs font-semibold text-[var(--fg)]">Add a webhook source</p>
+                    <p className="mb-2 text-xs font-semibold text-[var(--fg)]">Add a source</p>
                     <div className="flex flex-wrap gap-2">
                       {available.map((s) => (
                         <button key={s.key} type="button" disabled={busy !== null} className={secondary} onClick={() => void run(`add-${s.key}`, async () => {
                           await call(`/v1/integrations/${tenantId}`, { method: 'POST', body: JSON.stringify({ integration_key: s.key, label: s.label }) });
-                          setNotice({ tone: 'success', text: `${s.label} added. Copy the URL, then create a secret with “New secret”.` });
+                          setNotice({ tone: 'success', text: `${s.label} added. Copy its link, then press New secret to get the password that goes with it.` });
                           await load();
                         })}><span className="inline-flex items-center gap-2"><SourceLogo sourceKey={s.key} className="h-5 w-5" />{s.label}</span></button>
                       ))}
@@ -477,7 +506,7 @@ export default function IntegrationsPage() {
               </Section>
             </section>
 
-            <Section title="Recent events" description="The last 40 payloads received from any source, including tests and rejections.">
+            <Section title="Recent activity" description="The last 40 leads or tests received from any source, including ones that were turned away.">
               {logs.length === 0 ? (
                 <p className="py-4 text-center text-sm text-[var(--fg-muted)]">No events received yet.</p>
               ) : (
@@ -495,8 +524,8 @@ export default function IntegrationsPage() {
                       {logs.map((log) => (
                         <tr key={log.id}>
                           <td className="whitespace-nowrap px-5 py-2.5 text-xs text-[var(--fg-muted)]">{when(log.created_at)}</td>
-                          <td className="px-3 py-2.5 text-xs">{log.integration_key.replace(/_/g, ' ')}</td>
-                          <td className="px-3 py-2.5"><Badge tone={statusTone(log.status)}>{log.status}</Badge></td>
+                          <td className="px-3 py-2.5 text-xs">{sourceName(log.integration_key)}</td>
+                          <td className="px-3 py-2.5"><Badge tone={statusTone(log.status || (log.lead_id ? 'success' : ''))}>{logStatus(log.status || (log.lead_id ? 'success' : 'received'))}</Badge></td>
                           <td className="max-w-xs truncate px-5 py-2.5 text-xs text-[var(--fg-muted)]">
                             {log.lead_id ? <a href={`/leads/${log.lead_id}`} className="hover:text-[var(--accent)]">Open lead</a> : log.error_message || '—'}
                           </td>

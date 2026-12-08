@@ -149,9 +149,13 @@ app.use('/v1', require('./routes/presence'));
 // ─── Global Error Handler ─────────────────────────────────────────────────────
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error('[error]', err.message);
   const status = err.status || err.statusCode || 500;
-  res.status(status).json({ error: err.message || 'Internal server error' });
+  if (status < 500) {
+    return res.status(status).json({ error: err.message || 'Request failed' });
+  }
+  const ref = Math.random().toString(36).slice(2, 8).toUpperCase();
+  console.error(`[error ${ref}] ${req.method} ${req.path}:`, err.message);
+  return res.status(status).json({ error: `Something went wrong on our side. Try again in a minute. (Ref ${ref})` });
 });
 
 // ─── Local Dev Server ─────────────────────────────────────────────────────────

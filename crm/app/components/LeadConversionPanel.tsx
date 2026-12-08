@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import type { Lead } from '@/types';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { useTenantId } from '@/app/hooks/useTenantId';
+import Link from 'next/link';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -11,7 +13,9 @@ const NEXT_LABEL: Record<string, string> = {
   assign_project: 'Assign a project',
   call_now: 'Call now',
   callback: 'Callback scheduled',
-  appointment: 'Appointment scheduled',
+  appointment: 'Site visit booked',
+  request_transfer: 'Wants to talk to a person',
+  schedule_visit: 'Book a site visit',
   human_followup: 'Human follow-up required',
   send_whatsapp: 'Send WhatsApp',
   waiting: 'Waiting for customer',
@@ -53,7 +57,16 @@ export function LeadConversionPanel({
 }) {
   const { tenantId } = useTenantId();
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
-  const [people, setPeople] = useState<{ id: string; full_name?: string; email?: string }[]>([]);
+  const [people, setPeople] = useState<{ id: string; full_name?: string; email?: string; is_active?: boolean }[]>([]);
+  const { workspace } = useWorkspace();
+  const [statuses, setStatuses] = useState<{ key: string; label: string }[]>([]);
+
+  useEffect(() => {
+    void fetch('/api/crm-data?action=lead-statuses')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setStatuses(((d?.statuses || []) as { key: string; label: string; archived?: boolean }[]).filter((s) => !s.archived)))
+      .catch(() => setStatuses([]));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,7 +116,9 @@ export function LeadConversionPanel({
   const temp = lead.temperature;
   const showHandoff = Boolean(lead.human_handoff) || String(temp || '').toLowerCase() === 'hot' || (score != null && score >= 81);
   const nextKey = lead.next_action || (lead.needs_project_assignment ? 'assign_project' : null);
-  const nextLabel = nextKey ? NEXT_LABEL[nextKey] || nextKey : 'No next action scheduled';
+  const nextLabel = nextKey
+    ? NEXT_LABEL[nextKey] || nextKey.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+    : 'No next action scheduled';
   const nextWhen = formatWhen(lead.next_action_at || lead.callback_time || lead.appointment_date || lead.scheduled_call_at);
   const callbackUnspecified = Boolean(lead.metadata?.callback_requested) && !nextWhen && nextKey === 'callback';
   const signals = Array.isArray(lead.score_signals)
@@ -113,22 +128,90 @@ export function LeadConversionPanel({
       : [];
   const explanation = signals.length ? signals.slice(0, 4).join(' + ') : null;
 
+  const statusOptions = statuses.some((s) => s.key === lead.status) || !lead.status
+    ? statuses
+    : [{ key: lead.status, label: lead.status.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) }, ...statuses];
+  const isExecutive = workspace?.role === 'executive';
+  const mine = Boolean(workspace?.profileId) && lead.assigned_to === workspace?.profileId;
+  const activePeople = people.filter((u) => u.is_active !== false || u.id === lead.assigned_to);
+
   return (
     <div className="space-y-4">
       {lead.needs_project_assignment && (
         <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
-          <p className="text-sm font-bold text-amber-900 dark:text-amber-100">Project required before AI call</p>
+          <p className="text-sm font-bold text-amber-900 dark:text-amber-100">Pick a project before the AI can call</p>
           <p className="text-xs text-amber-800/80 dark:text-amber-200/70 mt-1">
-            {lead.project_assignment_reason || 'Assign a project so the AI uses the right knowledge.'}
+            {lead.project_assignment_reason || 'Assign a project so the AI uses the right knowledge.'} Use the Project menu just below.
           </p>
         </div>
       )}
+
+      <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 space-y-3">
+        <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider">Status and owner</p>
+        {error && <p className="text-xs text-red-600">{error}</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="text-xs text-[var(--fg-muted)]">
+            Status
+            <select
+              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--fg)]"
+              value={lead.status || ''}
+              disabled={saving || statusOptions.length === 0}
+              onChange={(e) => void patch({ status: e.target.value })}
+            >
+              {statusOptions.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-[var(--fg-muted)]">
+            Project
+            <select
+              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--fg)]"
+              value={lead.project_id || ''}
+              disabled={saving}
+              onChange={(e) => void patch({ project_id: e.target.value || null })}
+            >
+              <option value="">No project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+          {isExecutive ? (
+            <div className="text-xs text-[var(--fg-muted)]">
+              Salesperson
+              <p className="mt-1 text-sm text-[var(--fg)]">
+                {mine ? 'You' : lead.assigned_to ? (people.find((u) => u.id === lead.assigned_to)?.full_name || 'Someone else') : 'Nobody yet'}
+              </p>
+              {!lead.assigned_to && workspace?.profileId && (
+                <button type="button" disabled={saving} className="mt-1 text-xs font-semibold text-[var(--accent)]" onClick={() => void patch({ assigned_to: workspace.profileId })}>Take this lead</button>
+              )}
+            </div>
+          ) : (
+            <label className="text-xs text-[var(--fg-muted)]">
+              Salesperson
+              <select
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--fg)]"
+                value={lead.assigned_to || ''}
+                disabled={saving}
+                onChange={(e) => void patch({ assigned_to: e.target.value || null })}
+              >
+                <option value="">Unassigned</option>
+                {activePeople.map((u) => (
+                  <option key={u.id} value={u.id}>{u.full_name || u.email || 'Team member'}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {saving && <p className="text-xs text-[var(--fg-muted)]">Saving…</p>}
+      </div>
 
       {showHandoff && (
         <div className="rounded-2xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3">
           <p className="text-sm font-bold uppercase tracking-wide text-red-800 dark:text-red-200">Human follow-up recommended</p>
           <p className="text-xs text-red-700/80 dark:text-red-300/70 mt-1">
-            {explanation || 'This lead looks qualified. Assign a salesperson or call now.'}
+            {explanation || 'This lead looks ready to buy. Give it to a salesperson to call back.'}
           </p>
         </div>
       )}
@@ -137,11 +220,12 @@ export function LeadConversionPanel({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider">
-              {showHandoff ? 'Hot lead' : 'Sales brief'}
+              {showHandoff ? 'Hot lead' : 'Lead score'}
             </p>
-            <p className="text-3xl font-bold text-[var(--fg)] mt-1">
-              {score == null ? 'Not available' : `${score} / 100`}
+            <p className={`mt-1 font-bold text-[var(--fg)] ${score == null ? 'text-lg' : 'text-3xl'}`}>
+              {score == null ? 'Not scored yet' : `${score} / 100`}
             </p>
+            {score == null && <p className="text-xs text-[var(--fg-muted)] mt-1">A score appears after the AI has spoken with this lead.</p>}
             {explanation && score != null && (
               <p className="text-xs text-[var(--fg-muted)] mt-1 max-w-md">{explanation}</p>
             )}
@@ -175,11 +259,15 @@ export function LeadConversionPanel({
             <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">Main objection</p>
             <p className="text-sm font-medium">{shown(Array.isArray(lead.objections) ? lead.objections[0] : lead.objections)}</p>
           </div>
+          <div>
+            <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">Location</p>
+            <p className="text-sm font-medium">{shown(lead.preferred_location)}</p>
+          </div>
         </div>
         <div className="mt-4 pt-4 border-t border-[var(--border)]">
           <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-1">AI summary</p>
           <p className="text-sm text-[var(--fg)] leading-relaxed">
-            {lead.last_summary || 'Not available — appears after a completed AI conversation.'}
+            {lead.last_summary || 'Appears after the AI has finished a call with this lead.'}
           </p>
         </div>
       </div>
@@ -200,75 +288,11 @@ export function LeadConversionPanel({
           >
             {calling ? 'Connecting…' : 'Call now'}
           </button>
-          <a href="/communications" className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
-            WhatsApp / Email
-          </a>
+          <Link href={`/communications?lead=${lead.id}`} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+            Messages with this lead
+          </Link>
         </div>
-      </div>
-
-      <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5">
-        <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider mb-4">Qualification</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Intent</p>
-            <p className="text-sm font-medium">{shown(lead.interest_level)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Timeline</p>
-            <p className="text-sm font-medium">{shown(lead.timeline)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Budget</p>
-            <p className="text-sm font-medium">{shown(lead.budget)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Requirement</p>
-            <p className="text-sm font-medium">{shown(lead.property_type)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Location</p>
-            <p className="text-sm font-medium">{shown(lead.preferred_location)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-[var(--fg-muted)] uppercase">Objection</p>
-            <p className="text-sm font-medium">{shown(Array.isArray((lead as any).objections) ? (lead as any).objections[0] : (lead as any).objections)}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-[var(--bg-elevated)] rounded-2xl border border-[var(--border)] shadow-sm p-5 space-y-3">
-        <p className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase tracking-wider">Assign</p>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="text-xs text-[var(--fg-muted)]">
-            Project
-            <select
-              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
-              value={lead.project_id || ''}
-              disabled={saving}
-              onChange={(e) => void patch({ project_id: e.target.value || null })}
-            >
-              <option value="">Select project</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs text-[var(--fg-muted)]">
-            Salesperson
-            <select
-              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
-              value={lead.assigned_to || ''}
-              disabled={saving}
-              onChange={(e) => void patch({ assigned_to: e.target.value || null })}
-            >
-              <option value="">Unassigned</option>
-              {people.map((u) => (
-                <option key={u.id} value={u.id}>{u.full_name || u.email || u.id}</option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {lead.needs_project_assignment && <p className="mt-2 text-xs text-[var(--fg-muted)]">Call now unlocks after you pick a project.</p>}
       </div>
     </div>
   );

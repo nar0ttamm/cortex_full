@@ -6,6 +6,7 @@ import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, Badge, EmptyState, ErrorState, Notice, Segmented, Skeleton } from '../components/ui';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { CalendarView } from './CalendarView';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
@@ -58,6 +59,7 @@ async function api(path: string, init?: RequestInit) {
 }
 
 export default function AppointmentsPage() {
+  const { canManage } = useWorkspace();
   const [items, setItems] = useState<Appointment[]>([]);
   const [calendarConnected, setCalendarConnected] = useState<boolean | null>(null);
   const [calendarNeedsReconnect, setCalendarNeedsReconnect] = useState(false);
@@ -90,13 +92,19 @@ export default function AppointmentsPage() {
       setCalendarConnected(cal ? Boolean(cal.connected) : null);
       setCalendarNeedsReconnect(Boolean(cal?.needs_reconnect));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load appointments.');
+      setError(e instanceof Error ? e.message : 'Could not load site visits.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const silentReload = useCallback(() => {
     api('/v1/appointments')
@@ -109,7 +117,7 @@ export default function AppointmentsPage() {
     setFormError(null);
     setAvailability(null);
     const start = new Date(Date.now() + 86400000);
-    start.setMinutes(0, 0, 0);
+    start.setHours(11, 0, 0, 0);
     setForm({ lead_id: '', when: toLocalInput(start), duration: 60, location: '', notes: '' });
     if (!leads.length) {
       const res = await fetch('/api/crm-data?action=leads', { cache: 'no-store' });
@@ -156,9 +164,9 @@ export default function AppointmentsPage() {
         : await api(`/v1/appointments/${editing.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
       const cal = result.calendar;
       setNotice(
-        result.duplicate ? 'This lead already has an appointment at that time, so no new one was created.'
+        result.duplicate ? 'This lead already has a site visit at that time, so no new one was created.'
           : cal?.synced ? 'Saved and added to Google Calendar.'
-            : cal?.reason === 'not_connected' ? 'Saved. Connect Google Calendar to see appointments there too.'
+            : cal?.reason === 'not_connected' ? 'Saved. Connect Google Calendar to see site visits there too.'
               : cal?.reason === 'needs_reconnect' ? 'Saved in CortexFlow. Google Calendar needs to be reconnected.'
                 : cal?.error ? `Saved in CortexFlow. Google Calendar did not accept it: ${cal.error}` : 'Saved.'
       );
@@ -166,7 +174,7 @@ export default function AppointmentsPage() {
       await load();
     } catch (e) {
       const err = e as Error & { conflicts?: unknown[] };
-      setFormError(err.conflicts?.length ? 'This overlaps another appointment. Pick another time, or save anyway.' : err.message);
+      setFormError(err.conflicts?.length ? 'This overlaps another site visit. Pick another time, or save anyway.' : err.message);
     } finally {
       setSaving(false);
     }
@@ -174,7 +182,7 @@ export default function AppointmentsPage() {
 
   const act = async (a: Appointment, action: 'cancel' | 'complete' | 'sync' | 'no_show' | 'confirmed') => {
     if (!a.id) return;
-    if (action === 'cancel' && !window.confirm(`Cancel the appointment with ${a.lead_name}? It will also be removed from Google Calendar.`)) return;
+    if (action === 'cancel' && !window.confirm(`Cancel the site visit with ${a.lead_name}? It will also be removed from Google Calendar.`)) return;
     if (action === 'no_show' && !window.confirm(`Mark ${a.lead_name} as a no-show?`)) return;
     setError(null);
     try {
@@ -213,7 +221,7 @@ export default function AppointmentsPage() {
   }, [filtered]);
 
   const counts = {
-    upcoming: items.filter((a) => a.status !== 'cancelled' && a.status !== 'completed' && new Date(a.scheduled_at).getTime() >= now - 3600000).length,
+    upcoming: items.filter((a) => a.status !== 'cancelled' && a.status !== 'completed' && a.status !== 'no_show' && new Date(a.scheduled_at).getTime() >= now - 3600000).length,
     cancelled: items.filter((a) => a.status === 'cancelled').length,
   };
 
@@ -225,29 +233,43 @@ export default function AppointmentsPage() {
           description="Site visits and meetings booked by the AI or your team."
           actions={
             <>
-              <Segmented<'calendar' | 'list'> label="Appointments layout" value={mode} onChange={setMode} options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]} />
-              <button type="button" onClick={() => void openNew()} className="cf-btn-primary !px-4 !py-2 text-sm">New appointment</button>
+              <Segmented<'calendar' | 'list'> label="Site visits layout" value={mode} onChange={setMode} options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]} />
+              <button type="button" onClick={() => void openNew()} className="cf-btn-primary !px-4 !py-2 text-sm">Book a site visit</button>
+              {canManage && <Link href="/settings#visit-hours" className="cf-btn-secondary !px-4 !py-2 text-sm">Visit hours</Link>}
             </>
           }
         />
 
-        {calendarConnected === false && (
-          <Notice>Google Calendar is not connected, so appointments stay in CortexFlow only. <Link href="/integrations#calendar" className="font-semibold underline">Connect Google Calendar</Link></Notice>
+        {mode === 'list' && calendarConnected === false && (
+          <Notice>
+            Google Calendar is not connected, so site visits stay in CortexFlow only.{' '}
+            {canManage ? <Link href="/integrations#calendar" className="font-semibold underline">Connect Google Calendar</Link> : 'Ask your admin to connect it.'}
+          </Notice>
         )}
-        {calendarNeedsReconnect && (
-          <Notice tone="warn">Google Calendar access expired. New appointments are saved here but not on Google. <Link href="/integrations#calendar" className="font-semibold underline">Reconnect</Link></Notice>
+        {mode === 'list' && calendarNeedsReconnect && (
+          <Notice tone="warn">
+            Google Calendar access expired. New site visits are saved here but not on Google.{' '}
+            {canManage ? <Link href="/integrations#calendar" className="font-semibold underline">Reconnect</Link> : 'Ask your admin to reconnect it.'}
+          </Notice>
         )}
         {showUp && (
           <Notice>
-            Show-up rate {showUp.rate == null ? 'needs a completed visit or a no-show' : `${showUp.rate}%`}
-            {needsOutcome > 0 ? ` · ${needsOutcome} visit${needsOutcome === 1 ? '' : 's'} need an outcome` : ''}
+            Show-up rate {showUp.rate == null ? 'appears after your first completed visit or no-show' : `${showUp.rate}%`}
+            {needsOutcome > 0 && (
+              <>
+                {' · '}
+                <button type="button" className="font-semibold underline" onClick={() => { setMode('list'); setView('past'); }}>
+                  {needsOutcome} visit{needsOutcome === 1 ? '' : 's'} need an outcome
+                </button>
+              </>
+            )}
           </Notice>
         )}
         {notice && <Notice tone="success">{notice}</Notice>}
         {error && <ErrorState message={error} onRetry={() => void load()} />}
 
         {mode === 'list' && <Segmented<View>
-          label="Appointment view"
+          label="Which site visits"
           value={view}
           onChange={setView}
           options={[
@@ -258,7 +280,7 @@ export default function AppointmentsPage() {
         />}
 
         {editing && (
-          <Section title={editing === 'new' ? 'New appointment' : `Reschedule · ${editing.lead_name}`}>
+          <Section title={editing === 'new' ? 'Book a site visit' : `Reschedule · ${editing.lead_name}`}>
             <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(false); }}>
               {editing === 'new' && (
                 <div className="sm:col-span-2">
@@ -299,7 +321,7 @@ export default function AppointmentsPage() {
               </div>
               {formError && <p role="alert" className="text-sm text-red-600 dark:text-red-400 sm:col-span-2">{formError}</p>}
               <div className="flex flex-wrap gap-2 sm:col-span-2">
-                <button type="submit" disabled={saving} className="cf-btn-primary !px-4 !py-2 text-sm">{saving ? 'Saving…' : 'Save appointment'}</button>
+                <button type="submit" disabled={saving} className="cf-btn-primary !px-4 !py-2 text-sm">{saving ? 'Saving…' : 'Save site visit'}</button>
                 {formError?.includes('overlaps') && <button type="button" disabled={saving} onClick={() => void save(true)} className="cf-btn-secondary !px-4 !py-2 text-sm">Save anyway</button>}
                 <button type="button" onClick={() => setEditing(null)} className="cf-btn-secondary !px-4 !py-2 text-sm">Close</button>
               </div>
@@ -313,8 +335,8 @@ export default function AppointmentsPage() {
           <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
         ) : groups.length === 0 ? (
           <EmptyState
-            title={view === 'upcoming' ? 'No upcoming appointments' : view === 'cancelled' ? 'No cancelled appointments' : 'No past appointments'}
-            description={view === 'upcoming' ? 'Book one from here or from a lead. Appointments the AI agrees on a call appear automatically.' : undefined}
+            title={view === 'upcoming' ? 'No upcoming site visits' : view === 'cancelled' ? 'No cancelled site visits' : 'No past site visits'}
+            description={view === 'upcoming' ? 'Book one here or from a lead. Visits the AI books on a call appear here on their own.' : undefined}
           />
         ) : (
           <div className="space-y-6">
@@ -343,10 +365,10 @@ export default function AppointmentsPage() {
                       {!a.legacy && a.status !== 'cancelled' && a.status !== 'completed' && (
                         <div className="flex flex-wrap gap-1.5">
                           <button type="button" onClick={() => openEdit(a)} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Reschedule</button>
-                          {a.status !== 'confirmed' && <button type="button" onClick={() => void act(a, 'confirmed')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Visit confirmed</button>}
-                          {new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'complete')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Mark done</button>}
-                          {new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'no_show')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">No-show</button>}
-                          {a.calendar_sync_error && calendarConnected && <button type="button" onClick={() => void act(a, 'sync')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Retry Google</button>}
+                          {a.status !== 'confirmed' && a.status !== 'no_show' && <button type="button" onClick={() => void act(a, 'confirmed')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Visit confirmed</button>}
+                          {a.status !== 'no_show' && new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'complete')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Mark done</button>}
+                          {a.status !== 'no_show' && new Date(a.scheduled_at).getTime() < now && <button type="button" onClick={() => void act(a, 'no_show')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">No-show</button>}
+                          {canManage && a.calendar_sync_error && calendarConnected && <button type="button" onClick={() => void act(a, 'sync')} className="cf-btn-secondary !px-3 !py-1.5 text-xs">Retry Google</button>}
                           <button type="button" onClick={() => void act(a, 'cancel')} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Cancel</button>
                         </div>
                       )}

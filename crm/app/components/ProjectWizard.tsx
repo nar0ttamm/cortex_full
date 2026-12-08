@@ -141,11 +141,22 @@ export function ProjectWizard({ open, onClose, onCreated }: Props) {
     }
   }
 
+  function requestClose() {
+    const dirty =
+      data.name.trim() !== '' ||
+      data.description.trim() !== '' ||
+      data.newTeamName.trim() !== '' ||
+      showProduct ||
+      step > 1;
+    if (dirty && !window.confirm('Discard this project draft?')) return;
+    onClose();
+  }
+
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-[998] flex">
-      <div className="flex-1 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="flex-1 bg-black/60 backdrop-blur-sm" onClick={requestClose} />
 
       <div className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)]">
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-6 py-5">
@@ -155,7 +166,7 @@ export function ProjectWizard({ open, onClose, onCreated }: Props) {
               A project is a campaign or listing the AI will sell.
             </p>
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--fg-muted)] transition hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]">
+          <button onClick={requestClose} className="rounded-lg p-2 text-[var(--fg-muted)] transition hover:bg-[var(--bg-warm)] hover:text-[var(--fg)]">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -218,7 +229,7 @@ export function ProjectWizard({ open, onClose, onCreated }: Props) {
                   ))}
                 </select>
                 <p className="mt-1.5 text-[11px] text-[var(--fg-muted)]">
-                  Import or connect leads after this project exists — from Data or Integrations.
+                  Import or connect leads after this project exists — from Add leads or Connections.
                 </p>
               </div>
             </div>
@@ -272,7 +283,7 @@ export function ProjectWizard({ open, onClose, onCreated }: Props) {
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
                   <p className="text-sm text-[var(--fg)]">No teams yet</p>
                   <p className="mt-1 text-xs text-[var(--fg-muted)]">
-                    Name one here, or create it later from Team. Projects without a team stay visible to admins.
+                    Name one here, or create it later from Settings, then User management. Projects without a team stay visible to admins.
                   </p>
                 </div>
               )}

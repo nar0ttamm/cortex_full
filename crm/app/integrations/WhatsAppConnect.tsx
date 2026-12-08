@@ -24,11 +24,11 @@ type Template = { name: string; status: string; language: string; category: stri
 /** CortexFlow messages that can go out on WhatsApp, with the values each one fills in. */
 const MESSAGE_KEYS: { key: string; label: string; vars: string }[] = [
   { key: 'lead_welcome', label: 'Welcome a new lead', vars: '{{1}} lead name, {{2}} call delay' },
-  { key: 'appt_booked_lead', label: 'Appointment confirmed (to lead)', vars: '{{1}} lead name, {{2}} date and time' },
-  { key: 'appointment_reminder', label: 'Appointment reminder (to lead)', vars: '{{1}} lead name, {{2}} date and time' },
+  { key: 'appt_booked_lead', label: 'Site visit confirmed (to lead)', vars: '{{1}} lead name, {{2}} date and time' },
+  { key: 'appointment_reminder', label: 'Site visit reminder (to lead)', vars: '{{1}} lead name, {{2}} date and time' },
   { key: 'callback_lead', label: 'Callback scheduled (to lead)', vars: '{{1}} lead name' },
   { key: 'admin_new_lead', label: 'New lead alert (to your team)', vars: '{{1}} lead name, {{2}} phone' },
-  { key: 'appt_booked_admin', label: 'Appointment booked (to your team)', vars: '{{1}} lead, {{2}} phone, {{3}} date' },
+  { key: 'appt_booked_admin', label: 'Site visit booked (to your team)', vars: '{{1}} lead, {{2}} phone, {{3}} date' },
   { key: 'callback_admin', label: 'Callback requested (to your team)', vars: '{{1}} lead, {{2}} phone' },
 ];
 
@@ -171,24 +171,24 @@ export function WhatsAppConnect({ isAdmin, canManage, onNotice }: { isAdmin: boo
           <WhatsAppLogo />
           <div>
             <h3 className="text-sm font-semibold text-[var(--fg)]">WhatsApp Business</h3>
-            <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Meta Cloud API · your own number</p>
+            <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Sends from your own number</p>
           </div>
         </div>
         {badge}
       </div>
 
       <div className="mt-3 space-y-3 text-sm text-[var(--fg-muted)]">
-        {!cfg?.configured && <p className="text-[var(--gold)]">WhatsApp signup is not configured on the server yet (Meta app id, secret, and Embedded Signup configuration).</p>}
+        {!cfg?.configured && <p className="text-[var(--gold)]">WhatsApp connection is not switched on for CortexFlow yet. Until then, WhatsApp messages are skipped and you see &quot;Not sent&quot; in Messages.</p>}
         {connected ? (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
             <div><dt>Business</dt><dd className="font-medium text-[var(--fg)]">{status?.verified_name || '—'}</dd></div>
             <div><dt>Number</dt><dd className="font-medium text-[var(--fg)]">{status?.display_phone_number || status?.phone_number_id}</dd></div>
-            <div><dt>Mode</dt><dd className="font-medium text-[var(--fg)]">{status?.coexistence ? 'Shared with WhatsApp Business app' : 'Cloud API'}</dd></div>
+            <div><dt>Mode</dt><dd className="font-medium text-[var(--fg)]">{status?.coexistence ? 'Shared with WhatsApp Business app' : 'CortexFlow only'}</dd></div>
           </dl>
         ) : (
           <>
             <p>Messages go from your own WhatsApp Business number. CortexFlow does not provide or share numbers. You sign in with Facebook, choose or create your WhatsApp Business Account, and verify a number.</p>
-            {isAdmin && (
+            {isAdmin && cfg?.configured && (
               <fieldset className="space-y-2">
                 <legend className="mb-1 text-xs font-semibold text-[var(--fg)]">Which number?</legend>
                 <label className="flex items-start gap-2"><input type="radio" name="wa-mode" checked={mode === 'new'} onChange={() => setMode('new')} className="mt-1 accent-[var(--accent)]" /><span><span className="font-medium text-[var(--fg)]">A number not on WhatsApp</span> — it will be registered for the API and cannot be used in the WhatsApp apps.</span></label>
@@ -238,7 +238,7 @@ export function WhatsAppConnect({ isAdmin, canManage, onNotice }: { isAdmin: boo
         )}
       </div>
 
-      {isAdmin && (
+      {isAdmin ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {(!status?.connected || status.status === 'error') && (
             <button type="button" disabled={!cfg?.configured || busy} onClick={() => void connect()} className="rounded-full bg-[#1877F2] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
@@ -258,7 +258,9 @@ export function WhatsAppConnect({ isAdmin, canManage, onNotice }: { isAdmin: boo
             </button>
           )}
         </div>
-      )}
+      ) : canManage ? (
+        <p className="mt-4 text-xs text-[var(--fg-muted)]">Only the workspace admin can connect or disconnect WhatsApp.</p>
+      ) : null}
     </article>
   );
 }

@@ -30,7 +30,13 @@ function LoginForm() {
       const supabase = createClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
       if (signInError) {
-        setError(signInError.message);
+        const raw = signInError.message || '';
+        setError(
+          /invalid login credentials/i.test(raw) ? 'That email and password do not match. Check both, or reset your password.'
+            : /email not confirmed/i.test(raw) ? 'Confirm your email first. Open the link we emailed you, then sign in.'
+              : /rate limit|too many/i.test(raw) ? 'Too many tries. Wait a minute and try again.'
+                : 'Sign-in did not work. Try again in a moment.'
+        );
         setLoading(false);
         return;
       }
@@ -39,7 +45,7 @@ function LoginForm() {
       router.push(next);
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(err instanceof Error && /fetch|network/i.test(err.message) ? 'Could not reach CortexFlow. Check your internet and try again.' : 'Sign-in did not work. Try again in a moment.');
       setLoading(false);
     }
   };

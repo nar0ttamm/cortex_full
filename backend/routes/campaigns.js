@@ -23,8 +23,17 @@ router.get('/campaigns', asyncHandler(async (req, res) => {
 
 router.post('/campaigns/new-enquiries', requireRole(), asyncHandler(async (req, res) => {
   try {
-    const campaign = await campaigns.ensureNewEnquiries(req.tenantId, req.userId, req.body?.project_id);
-    res.status(201).json({ campaign, calling: false });
+    if (req.body?.project_id) {
+      const campaign = await campaigns.ensureNewEnquiries(req.tenantId, req.userId, req.body.project_id);
+      return res.status(201).json({ campaign, campaigns: [campaign], calling: false });
+    }
+    const projects = await db.query('SELECT id FROM projects WHERE tenant_id = $1 ORDER BY created_at', [req.tenantId]);
+    if (projects.rows.length === 0) return res.status(400).json({ error: 'Create a project first. New enquiries are set up per project.' });
+    const created = [];
+    for (const project of projects.rows) {
+      created.push(await campaigns.ensureNewEnquiries(req.tenantId, req.userId, project.id));
+    }
+    return res.status(201).json({ campaign: created[0], campaigns: created, calling: false });
   } catch (err) { fail(res, err); }
 }));
 

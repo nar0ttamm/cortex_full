@@ -43,9 +43,12 @@ export async function GET(request: NextRequest) {
     if (err.message === 'Authentication required') {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
+    if (/not found/i.test(err.message || '')) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
     console.error('[CRM-DATA] GET error:', error);
     return NextResponse.json(
-      { error: err.message || 'Internal server error' },
+      { error: err.message || 'Could not load leads. Try again.' },
       { status: 500 }
     );
   }
@@ -58,8 +61,11 @@ export async function POST(request: NextRequest) {
     const { action, lead, leadId } = body;
 
     if (action === 'append') {
-      await createLeadInSupabase(lead, tenantId);
-      return NextResponse.json({ success: true });
+      const created = await createLeadInSupabase(lead, tenantId);
+      if (created?.status === 'duplicate') {
+        return NextResponse.json({ success: false, duplicate: true, leadId: created.lead?.id || null, error: 'A lead with this phone number already exists.' }, { status: 409 });
+      }
+      return NextResponse.json({ success: true, leadId: created?.lead?.id || null });
     }
 
     if (action === 'update') {

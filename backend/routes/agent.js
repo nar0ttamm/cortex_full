@@ -12,6 +12,7 @@ const router = Router();
 
 const DEFAULTS = {
   agent_name: 'Priya',
+  agent_gender: 'female',
   introduction: '',
   voice_id: null,
   voice_style: 'warm',
@@ -48,10 +49,10 @@ router.put('/agent', requireRole(), asyncHandler(async (req, res) => {
     `INSERT INTO agent_profiles (
        tenant_id, agent_name, introduction, voice_id, voice_style, languages, default_language,
        sales_methodology, qualification_questions, objection_handling, handoff_policy,
-       compliance_restrictions, instructions, updated_by, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())
+       compliance_restrictions, instructions, updated_by, agent_gender, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
      ON CONFLICT (tenant_id) DO UPDATE SET
-       agent_name = EXCLUDED.agent_name, introduction = EXCLUDED.introduction, voice_id = EXCLUDED.voice_id,
+       agent_name = EXCLUDED.agent_name, agent_gender = EXCLUDED.agent_gender, introduction = EXCLUDED.introduction, voice_id = EXCLUDED.voice_id,
        voice_style = EXCLUDED.voice_style, languages = EXCLUDED.languages, default_language = EXCLUDED.default_language,
        sales_methodology = EXCLUDED.sales_methodology, qualification_questions = EXCLUDED.qualification_questions,
        objection_handling = EXCLUDED.objection_handling, handoff_policy = EXCLUDED.handoff_policy,
@@ -73,6 +74,7 @@ router.put('/agent', requireRole(), asyncHandler(async (req, res) => {
       b.compliance_restrictions ? String(b.compliance_restrictions).slice(0, 2000) : null,
       b.instructions ? String(b.instructions).slice(0, 4000) : null,
       req.userId || null,
+      ['female', 'male', 'neutral'].includes(b.agent_gender) ? b.agent_gender : 'female',
     ]
   );
   void auditFromReq(req, 'agent_updated', 'agent_profile', r.rows[0].id, {});

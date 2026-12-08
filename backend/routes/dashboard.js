@@ -15,9 +15,9 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   const tenantId = req.tenantId;
   if (!tenantId) return res.status(403).json({ error: 'Tenant mismatch' });
   const seesAll = seesAllLeads(req.role);
-  const scopeSql = hierarchyVisibilitySql('l', req.role, 5).sql;
+  const scopeSql = hierarchyVisibilitySql('l', req.role, 4).sql;
   const params = scopeSql
-    ? [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), seesAll, req.userId || null]
+    ? [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), req.userId || null]
     : [tenantId, range.start.toISOString(), range.endExclusive.toISOString()];
   const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${scopeSql}`;
   const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${scopeSql}`;
@@ -150,7 +150,8 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
            AND a.scheduled_at > NOW() - INTERVAL '7 days')::int AS needs_outcome
        FROM appointments a
        JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
-       WHERE a.tenant_id = $1${scopeSql}`,
+       WHERE a.tenant_id = $1${scopeSql}
+         AND $2::timestamptz IS NOT NULL AND $3::timestamptz IS NOT NULL`,
       params
     ).catch((err) => {
       console.warn('[dashboard] visits skipped:', err.message);

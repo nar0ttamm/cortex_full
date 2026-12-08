@@ -24,7 +24,7 @@ export function AppShell({ children, title, actions }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const { workspace, ready, authError, error, refresh, canManage } = useWorkspace();
-  const heading = title || titleForPath(pathname) || '';
+  const heading = titleForPath(pathname) || title || '';
 
   useEffect(() => {
     if (localStorage.getItem('sidebar-collapsed') === 'true') setCollapsed(true);
@@ -51,7 +51,7 @@ export function AppShell({ children, title, actions }: Props) {
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-[var(--bg-ink)]/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <div className="relative h-full w-[228px] shadow-[var(--shadow-lg)]">
             <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} />
           </div>
@@ -77,7 +77,7 @@ export function AppShell({ children, title, actions }: Props) {
 
             <div className="flex shrink-0 items-center gap-2">
               <CommandPalette role={workspace?.role} />
-              <AvailabilitySwitch collapsed={false} compact />
+              <div className="hidden sm:block"><AvailabilitySwitch collapsed={false} compact /></div>
               {canManage && pathname.startsWith('/projects') && (
                 <button
                   onClick={() => setProjectWizardOpen(true)}
@@ -100,7 +100,7 @@ export function AppShell({ children, title, actions }: Props) {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto pb-16 lg:pb-0">
+        <main className="relative flex-1 overflow-y-auto pb-16 lg:pb-0">
           {error && !workspace ? (
             <div className="mx-auto mt-10 max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center">
               <p className="text-sm font-semibold text-[var(--fg)]">We could not load your workspace</p>
@@ -120,7 +120,7 @@ export function AppShell({ children, title, actions }: Props) {
         {[
           { href: '/', label: 'Home' },
           { href: '/leads', label: 'Leads' },
-          { href: '/appointments', label: 'Visits' },
+          { href: '/appointments', label: 'Site visits' },
           { href: '/calls', label: 'Calls' },
         ].map((item) => (
           <Link key={item.href} href={item.href} className={`flex-1 py-3 text-center text-[11px] font-semibold ${pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)) ? 'text-[var(--accent)]' : 'text-[var(--fg-muted)]'}`}>{item.label}</Link>

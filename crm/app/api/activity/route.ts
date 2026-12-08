@@ -5,6 +5,13 @@ import { requireAuth } from '@/lib/auth';
 import { getLeadsFromSupabase } from '@/lib/supabase-client';
 import { RecentActivity } from '@/types';
 
+function formatIst(value: string | null | undefined) {
+  if (!value) return 'a date to confirm';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { tenantId } = await requireAuth();
@@ -20,7 +27,7 @@ export async function GET(request: NextRequest) {
       .forEach((lead: any) => {
         activities.push({
           type: 'lead',
-          message: `New lead: ${lead.name} - ${lead.inquiry || 'No inquiry'}`,
+          message: lead.inquiry ? `New lead: ${lead.name} · ${lead.inquiry}` : `New lead: ${lead.name}`,
           timestamp: lead.timestamp || new Date().toISOString(),
           leadName: lead.name,
           leadId: lead.id,
@@ -37,7 +44,7 @@ export async function GET(request: NextRequest) {
       .forEach((lead: any) => {
         activities.push({
           type: 'appointment',
-          message: `Appointment scheduled: ${lead.name} on ${lead.appointment_date}`,
+          message: `Site visit booked: ${lead.name} on ${formatIst(lead.appointment_date)}`,
           timestamp: lead.appointment_date || new Date().toISOString(),
           leadName: lead.name,
           leadId: lead.id,
@@ -58,7 +65,7 @@ export async function GET(request: NextRequest) {
       error.cause?.code === 'ECONNREFUSED' ||
       error.code === 'ECONNREFUSED';
     const message = isBackendUnreachable
-      ? 'Backend API unreachable. Start your backend server (e.g. port 4000) so the CRM can load leads.'
+      ? 'The CRM server could not be reached. Retry in a moment.'
       : error.message || 'Internal server error';
     console.error('[ACTIVITY-API] Error:', error);
     return NextResponse.json({ error: message }, { status: 500 });

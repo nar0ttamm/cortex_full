@@ -509,9 +509,9 @@ router.get('/calls/usage/:tenantId', asyncHandler(async (req, res) => {
     ),
     db.query(
       `SELECT ai_input_tokens_estimated, ai_output_tokens_estimated
-       FROM tenant_usage WHERE tenant_id = $1 AND month = $2::date`,
-      [tenantId, range.start.toISOString().slice(0, 10)]
-    ),
+       FROM tenant_usage WHERE tenant_id = $1 AND month = $2`,
+      [tenantId, `${range.month}-01`]
+    ).catch(() => ({ rows: [] })),
     db.query(`SELECT plan, trial_ends_at, settings->'usage_limits' AS usage_limits FROM tenants WHERE id = $1`, [tenantId]),
     db.query(
       `SELECT to_char(date_trunc('month', c.created_at), 'YYYY-MM') AS month,

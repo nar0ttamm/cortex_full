@@ -14,6 +14,7 @@ export type Workspace = {
   plan: string | null;
   trialEndsAt: string | null;
   needsOnboarding: boolean;
+  isPlatformAdmin: boolean;
 };
 
 type WorkspaceState = {
@@ -60,6 +61,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         plan: d.plan ?? null,
         trialEndsAt: d.trialEndsAt ?? null,
         needsOnboarding: Boolean(d.needsOnboarding),
+        isPlatformAdmin: Boolean(d.isPlatformAdmin),
       });
     } catch {
       setError('Could not reach the CRM server. Check your connection and retry.');

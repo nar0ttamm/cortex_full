@@ -14,15 +14,17 @@ export function BarChart({ data, hrefFor }: { data: Series; hrefFor?: (label: st
         const href = hrefFor?.(d.label);
         const inner = (
           <>
-            <span className="text-[10px] font-semibold tabular-nums text-[var(--fg-muted)]">{d.value}</span>
-            <div
-              className="w-full rounded-t-md transition-all duration-500"
-              style={{ height: `${Math.max((d.value / max) * 100, 3)}%`, backgroundColor: d.color, opacity: d.value ? 1 : 0.25 }}
-            />
+            <span className="text-[10px] font-semibold tabular-nums text-[var(--fg-muted)]">{d.value || ''}</span>
+            <div className="flex w-full min-h-0 flex-1 items-end">
+              <div
+                className="w-full rounded-t-md transition-all duration-500"
+                style={{ height: `${Math.max((d.value / max) * 100, 3)}%`, backgroundColor: d.color, opacity: d.value ? 1 : 0.25 }}
+              />
+            </div>
             <span className="line-clamp-2 text-center text-[10px] leading-tight text-[var(--fg-muted)]">{d.label}</span>
           </>
         );
-        const cls = 'flex min-w-0 flex-1 flex-col items-center gap-1.5';
+        const cls = 'flex h-full min-w-0 flex-1 flex-col items-center gap-1.5';
         return href ? (
           <Link key={i} href={href} className={`${cls} rounded-lg hover:bg-[var(--bg-warm)]`}>{inner}</Link>
         ) : (

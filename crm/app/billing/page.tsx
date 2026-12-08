@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, Badge, Notice, ErrorState, Skeleton } from '../components/ui';
 import { useWorkspace } from '../contexts/WorkspaceContext';
@@ -67,8 +68,8 @@ function BillingContent() {
   useEffect(() => {
     if (params.get('from') === 'signup' && requested) {
       setNotice(requested === 'enterprise'
-        ? 'Your workspace is on the 3-day trial. Our team will contact you to set up Enterprise.'
-        : 'Your workspace is ready on the 3-day trial. Complete payment below to activate your plan, or continue to the dashboard and pay later.');
+        ? 'Your workspace is on the 7-day trial. Our team will contact you to set up Enterprise.'
+        : 'Your workspace is ready on the 7-day trial. Complete payment below to activate your plan, or continue to the dashboard and pay later.');
     }
   }, [params, requested]);
 
@@ -94,18 +95,18 @@ function BillingContent() {
         handler: async (r: RazorpayResponse) => {
           const verify = await fetch(`${API}/v1/billing/verify`, { method: 'POST', headers: await getBackendAuthHeaders(), body: JSON.stringify(r) });
           const body = await verify.json().catch(() => ({}));
+          setBusy(null);
           if (!verify.ok) { setError(body.error || 'Payment received but not verified. Contact support with your payment id.'); return; }
           setNotice(`${order.plan_name} is active. Thank you.`);
           void load();
         },
         modal: { ondismiss: () => setBusy(null) },
       });
-      rzp.on('payment.failed', (r) => setError(r.error?.description || 'The payment failed. You were not charged.'));
+      rzp.on('payment.failed', (r) => { setBusy(null); setError(r.error?.description || 'The payment failed. You were not charged.'); });
       rzp.open();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start payment.');
-    } finally {
       setBusy(null);
+      setError(e instanceof Error ? e.message : 'Could not start payment.');
     }
   };
 
@@ -119,9 +120,10 @@ function BillingContent() {
   return (
     <Page>
       <PageHeader
-        title="Plan & billing"
-        description="Your current plan and payments. Payments are processed by Razorpay; CortexFlow never sees card details."
-        actions={params.get('from') === 'signup' ? <a href="/" className="cf-btn-secondary !px-4 !py-2 text-sm">Continue to dashboard</a> : undefined}
+        eyebrow="Settings"
+        title="Billing"
+        description="Your current plan and payments. Payments go through Razorpay; CortexFlow never sees card details."
+        actions={params.get('from') === 'signup' ? <Link href="/" className="cf-btn-secondary !px-4 !py-2 text-sm">Continue to dashboard</Link> : undefined}
       />
       {notice && <Notice tone="success">{notice}</Notice>}
       {error && <ErrorState message={error} />}
@@ -139,7 +141,7 @@ function BillingContent() {
           </Section>
 
           {!status?.billing_configured && (
-            <Notice tone="warn">Contact us to start a paid plan. Online checkout is not configured, so no payment button will run.</Notice>
+            <Notice tone="warn">Online payment is not switched on yet. Use Contact us to start a paid plan and we will set it up with you.</Notice>
           )}
           {!isAdmin && <Notice>Only the workspace admin can change the plan.</Notice>}
 

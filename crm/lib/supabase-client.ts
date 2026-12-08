@@ -80,10 +80,10 @@ export async function getLeadFromSupabase(id: string, tenantId: string): Promise
 export async function createLeadInSupabase(
   lead: { name: string; phone: string; email?: string; inquiry?: string; source?: string; project_id?: string },
   tenantId?: string
-): Promise<void> {
+): Promise<{ status?: string; lead?: { id?: string } }> {
   const tid = tenantId || (lead as any).tenant_id;
   if (!tid) throw new Error('tenantId is required');
-  await fetchApi('/v1/lead/ingest', {
+  return fetchApi('/v1/lead/ingest', {
     method: 'POST',
     body: JSON.stringify({
       tenant_id: tid,

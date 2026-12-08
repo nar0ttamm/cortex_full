@@ -8,7 +8,7 @@ import { Page, PageHeader, Section, EmptyState, ErrorState, Skeleton, Segmented,
 import { fetchCallsForTenant, type CallRow, type CallsView } from '@/lib/callsApi';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
 import { useTenantId } from '@/app/hooks/useTenantId';
-import { isCallStatusLive, labelForCallDbStatus } from '@/lib/callStatusUi';
+import { isCallStatusLive, labelForCallDbStatus, outcomeLabel as sharedOutcomeLabel } from '@/lib/callStatusUi';
 import type { CallMetrics } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -21,15 +21,17 @@ function fmtDuration(sec?: number | null) {
 
 function outcomeLabel(outcome: string | null | undefined): string {
   if (!outcome || outcome === 'unknown') return '—';
-  const map: Record<string, string> = {
-    appointment_booked: 'Appointment booked',
-    callback: 'Callback requested',
-    dial_failed: 'Dial failed',
-    no_answer: 'No answer',
-    user_busy: 'Busy',
-    voicemail_or_machine: 'Voicemail',
-  };
-  return map[outcome] || outcome.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  return sharedOutcomeLabel(outcome);
+}
+
+function plainCallError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('voice_secret') || m.includes('voice_service_url') || m.includes('not configured')) return 'Calling was not switched on, so no call went out.';
+  if (m.includes('timeout') || m.includes('abort')) return 'The calling service did not answer in time.';
+  if (m.includes('unauthorized') || m.includes('http 401') || m.includes('http 403')) return 'The calling service refused the request.';
+  if (m.includes('fetch failed') || m.includes('econnrefused') || m.includes('network')) return 'The calling service could not be reached.';
+  if (m.includes('stale')) return 'The call did not start in time and was stopped.';
+  return 'The call could not be placed.';
 }
 
 function statusTone(status: string): 'teal' | 'gold' | 'danger' | 'muted' {
@@ -45,6 +47,7 @@ function CallsContent() {
   const initialView = (['calls', 'failed', 'live', 'all'] as const).find((v) => v === params.get('view')) || 'calls';
   const { tenantId, ready } = useTenantId();
   const [view, setView] = useState<CallsView>(initialView);
+  const [leadFilter, setLeadFilter] = useState<string | null>(params.get('lead'));
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [calls, setCalls] = useState<CallRow[]>([]);
@@ -66,7 +69,7 @@ function CallsContent() {
     if (!tenantId) return;
     if (!silent) { setLoading(true); setError(null); }
     try {
-      const data = await fetchCallsForTenant(tenantId, { view, q: debounced || undefined, limit: PAGE_SIZE });
+      const data = await fetchCallsForTenant(tenantId, { view, q: debounced || undefined, limit: PAGE_SIZE, leadId: leadFilter || undefined });
       setCalls(data.calls || []);
       setHasMore(Boolean(data.has_more));
       if (data.totals) setTotals(data.totals);
@@ -75,7 +78,7 @@ function CallsContent() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [tenantId, view, debounced]);
+  }, [tenantId, view, debounced, leadFilter]);
 
   useEffect(() => {
     if (ready && tenantId) void load();
@@ -92,7 +95,7 @@ function CallsContent() {
     if (!tenantId) return;
     setLoadingMore(true);
     try {
-      const data = await fetchCallsForTenant(tenantId, { view, q: debounced || undefined, limit: PAGE_SIZE, offset: calls.length });
+      const data = await fetchCallsForTenant(tenantId, { view, q: debounced || undefined, limit: PAGE_SIZE, offset: calls.length, leadId: leadFilter || undefined });
       setCalls((prev) => [...prev, ...(data.calls || [])]);
       setHasMore(Boolean(data.has_more));
     } catch (e) {
@@ -102,12 +105,30 @@ function CallsContent() {
     }
   };
 
+  const [openRow, setOpenRow] = useState<CallRow | null>(null);
+  const [transcriptState, setTranscriptState] = useState<'idle' | 'loading' | 'error'>('idle');
+
   const openTranscript = async (call: CallRow) => {
     if (!tenantId) return;
-    const headers = await getBackendAuthHeaders();
-    const res = await fetch(`${(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '')}/v1/calls/${tenantId}/${call.id}`, { headers, cache: 'no-store' });
-    const body = await res.json().catch(() => ({}));
-    if (res.ok) setOpenCall(body.call);
+    setOpenRow(call);
+    setOpenCall(null);
+    setTranscriptState('loading');
+    try {
+      const headers = await getBackendAuthHeaders();
+      const res = await fetch(`${(process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '')}/v1/calls/${tenantId}/${call.id}`, { headers, cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error();
+      setOpenCall(body.call || {});
+      setTranscriptState('idle');
+    } catch {
+      setTranscriptState('error');
+    }
+  };
+
+  const closeTranscript = () => {
+    setOpenRow(null);
+    setOpenCall(null);
+    setTranscriptState('idle');
   };
 
   const showFailures = view === 'failed';
@@ -116,7 +137,7 @@ function CallsContent() {
     <Page>
       <PageHeader
         title="Calls"
-        description="Every outbound AI call from this workspace. Dial requests that failed before reaching the carrier are kept separately under System failures."
+        description="Every AI call from this workspace. Click a row to read the conversation. Calls that never reached the phone network are listed under System failures."
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -160,6 +181,12 @@ function CallsContent() {
         </div>
       )}
 
+      {leadFilter && (
+        <p className="text-xs text-[var(--fg-muted)]">
+          Showing calls for one lead.{' '}
+          <button type="button" className="font-semibold text-[var(--accent)]" onClick={() => { setLeadFilter(null); window.history.replaceState(null, '', '/calls'); }}>Show all calls</button>
+        </p>
+      )}
       {error && <ErrorState message={error} onRetry={() => void load()} />}
 
       <Section>
@@ -168,7 +195,7 @@ function CallsContent() {
         ) : calls.length === 0 ? (
           <EmptyState
             title={debounced ? 'No calls match your search' : showFailures ? 'No system failures' : 'No AI calls yet'}
-            description={debounced ? 'Try another name or number.' : showFailures ? 'Every dial request reached the voice service.' : 'Start a call from a lead, or let the queue dial new leads once calling is enabled.'}
+            description={debounced ? 'Try another name or number.' : showFailures ? 'Every dial request reached the voice service.' : 'Start a call from a lead with Call now. Automatic calling of new leads is turned off for now.'}
             action={!debounced && !showFailures ? <Link href="/leads" className="cf-btn-secondary !px-4 !py-2 text-sm">Open leads</Link> : undefined}
           />
         ) : (
@@ -192,7 +219,7 @@ function CallsContent() {
                     </td>
                     <td className="px-3 py-3">
                       {c.lead_id ? (
-                        <Link href={`/leads/${c.lead_id}`} className="font-semibold text-[var(--fg)] hover:text-[var(--accent)]">{c.lead_name || 'Unknown lead'}</Link>
+                        <Link href={`/leads/${c.lead_id}`} onClick={(event) => event.stopPropagation()} className="font-semibold text-[var(--fg)] hover:text-[var(--accent)]">{c.lead_name || 'Unknown lead'}</Link>
                       ) : <span className="text-[var(--fg-muted)]">—</span>}
                       <span className="block text-xs text-[var(--fg-muted)]">{c.phone || c.lead_phone || ''}</span>
                     </td>
@@ -205,7 +232,7 @@ function CallsContent() {
                     <td className="hidden px-3 py-3 text-xs tabular-nums text-[var(--fg-muted)] md:table-cell">{fmtDuration(c.duration_seconds)}</td>
                     <td className="hidden px-3 py-3 text-xs md:table-cell">{outcomeLabel(c.outcome)}</td>
                     <td className="max-w-xs truncate px-5 py-3 text-xs text-[var(--fg-muted)]" title={c.summary || c.error_message || ''}>
-                      {c.summary || (c.error_message ? <span className="text-red-600 dark:text-red-400">{c.error_message}</span> : '—')}
+                      {c.summary || (c.error_message ? <span className="text-red-600 dark:text-red-400">{plainCallError(c.error_message)}</span> : '—')}
                     </td>
                   </tr>
                 ))}
@@ -215,18 +242,50 @@ function CallsContent() {
         )}
       </Section>
 
-      {openCall && (
-        <Section title="Transcript" description="Text only. Audio is not stored. Transcripts expire after 90 days unless a legal hold is set." actions={<button type="button" className="text-xs underline" onClick={() => setOpenCall(null)}>Close</button>}>
-          {Array.isArray(openCall.segments) && openCall.segments.length > 0 ? (
-            <ul className="space-y-2 text-sm">
-              {openCall.segments.map((seg, i) => (
-                <li key={i}><span className="font-semibold capitalize">{seg.speaker}</span>{typeof seg.t === 'number' ? <span className="text-[var(--fg-muted)]"> {seg.t}s</span> : null}: {seg.text}</li>
-              ))}
-            </ul>
-          ) : (
-            <pre className="whitespace-pre-wrap text-sm text-[var(--fg)]">{openCall.full_transcript || openCall.summary || 'No transcript stored for this call.'}</pre>
-          )}
-        </Section>
+      {openRow && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" onClick={closeTranscript}>
+          <aside className="h-full w-full max-w-lg overflow-y-auto border-l border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-xl" role="dialog" aria-label="Call details" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-[var(--fg-muted)]">Call</p>
+                <h2 className="mt-1 font-serif text-2xl text-[var(--fg)]">{openRow.lead_name || 'Unknown lead'}</h2>
+                <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                  {openRow.created_at ? new Date(openRow.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}
+                  {' · '}{fmtDuration(openRow.duration_seconds)} · {outcomeLabel(openRow.outcome)}
+                </p>
+              </div>
+              <button type="button" className="cf-btn-secondary !px-3 !py-1.5 text-xs" onClick={closeTranscript}>Close</button>
+            </div>
+            {openRow.lead_id && <Link href={`/leads/${openRow.lead_id}`} className="mt-3 inline-block text-xs font-semibold text-[var(--accent)]">Open the lead</Link>}
+            <div className="mt-5 border-t border-[var(--border)] pt-4">
+              {transcriptState === 'loading' && <p className="text-sm text-[var(--fg-muted)]">Loading the conversation…</p>}
+              {transcriptState === 'error' && <p className="text-sm text-red-600">The conversation could not be loaded. Retry in a moment.</p>}
+              {openCall && (
+                <>
+                  {openCall.summary && (
+                    <div className="mb-4 rounded-xl bg-[var(--bg-warm)] p-3 text-sm text-[var(--fg)]">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Summary</p>
+                      {openCall.summary}
+                    </div>
+                  )}
+                  {Array.isArray(openCall.segments) && openCall.segments.length > 0 ? (
+                    <ul className="space-y-2 text-sm">
+                      {openCall.segments.map((seg, i) => (
+                        <li key={i} className={`rounded-xl px-3 py-2 ${/agent|ai|assistant|bot/i.test(seg.speaker) ? 'bg-[var(--accent-soft)]' : 'bg-[var(--bg-warm)]'}`}>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">{/agent|ai|assistant|bot/i.test(seg.speaker) ? 'AI' : 'Lead'}</span>
+                          <p className="mt-0.5 text-[var(--fg)]">{seg.text}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <pre className="whitespace-pre-wrap text-sm text-[var(--fg)]">{openCall.full_transcript || (openCall.summary ? '' : 'No conversation text was saved for this call.')}</pre>
+                  )}
+                  <p className="mt-4 text-xs text-[var(--fg-muted)]">Text only. Audio is not stored. Conversation text is deleted after 90 days.</p>
+                </>
+              )}
+            </div>
+          </aside>
+        </div>
       )}
 
       {hasMore && !loading && (

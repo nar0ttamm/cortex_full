@@ -42,10 +42,12 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
     }
   }
   if (!config.voiceServiceUrl) {
-    throw new StartCallError(503, 'Voice service not configured. Set VOICE_SERVICE_URL.');
+    console.warn('[startOutboundCall] VOICE_SERVICE_URL is not set');
+    throw new StartCallError(503, 'AI calling is not switched on for CortexFlow yet. No call was placed.');
   }
   if (!config.voiceSecret && (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1')) {
-    throw new StartCallError(503, 'VOICE_SECRET is not configured');
+    console.warn('[startOutboundCall] VOICE_SECRET is not set');
+    throw new StartCallError(503, 'AI calling is not switched on for CortexFlow yet. No call was placed.');
   }
 
   const leadResult = await db.query(
@@ -91,7 +93,8 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
   try {
     await waitUntilVoiceReady(config);
   } catch (err) {
-    throw new StartCallError(503, err.message || 'Voice service is not ready. No call was placed.');
+    console.warn('[startOutboundCall] voice service not ready:', err.message);
+    throw new StartCallError(503, 'The calling service is not reachable right now. No call was placed. Try again in a few minutes.');
   }
 
   if (!lead.project_id) {
@@ -198,11 +201,8 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
       await markCallFailed(callId, leadId, err.error || `HTTP ${response.status}`);
       breakerStore.set(recordSystemFailure(breakerStore.get()));
       const upstream = err && typeof err.error === 'string' ? err.error : '';
-      const hint =
-        upstream === 'Unauthorized'
-          ? 'Voice service rejected the request (VOICE_SECRET must match on Vercel backend and voice VM).'
-          : 'Voice service error';
-      throw new StartCallError(502, hint, { details: err });
+      if (upstream === 'Unauthorized') console.warn('[startOutboundCall] voice service rejected VOICE_SECRET');
+      throw new StartCallError(502, 'The calling service could not place this call. No call was made. Try again later.', { details: err });
     }
 
     await db.query(
@@ -228,7 +228,7 @@ async function startOutboundCall({ tenantId, leadId, isDemo = false, campaignId 
     if (err instanceof StartCallError) throw err;
     await markCallFailed(callId, leadId, err.message);
     if (err.name === 'AbortError') {
-      throw new StartCallError(504, 'Voice service timeout');
+      throw new StartCallError(504, 'The calling service took too long to answer. Check Calls in a minute before trying again.');
     }
     throw err;
   }

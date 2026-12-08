@@ -130,7 +130,8 @@ router.get('/leads/:tenantId', asyncHandler(async (req, res) => {
   if (req.tenantId && req.params.tenantId && req.params.tenantId !== req.tenantId) {
     return res.status(403).json({ error: 'Tenant mismatch' });
   }
-  const { status, limit = 100 } = req.query;
+  const { status } = req.query;
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 2000, 1), 5000);
 
   let query = `${LEAD_SELECT} WHERE l.tenant_id = $1`;
   const params = [tenantId];
@@ -147,7 +148,7 @@ router.get('/leads/:tenantId', asyncHandler(async (req, res) => {
   }
 
   query += ' ORDER BY l.created_at DESC LIMIT $' + (params.length + 1);
-  params.push(parseInt(limit, 10));
+  params.push(limit);
 
   const result = await db.query(query, params);
   return res.json({ leads: result.rows, count: result.rows.length });
@@ -173,6 +174,9 @@ router.get('/leads/:tenantId/duplicates', asyncHandler(async (req, res) => {
 
 router.post('/leads/import', asyncHandler(async (req, res) => {
   if (!req.tenantId) return res.status(403).json({ error: 'Tenant mismatch' });
+  if (!['admin', 'manager'].includes(req.role)) {
+    return res.status(403).json({ error: 'Only admins and managers can import leads' });
+  }
   const parsed = parseCsv(req.body?.csv || '');
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   const preview = parsed.rows.map((record) => ({ row: record.row, ...leadFromCsvRow(record.value) }));
@@ -224,6 +228,14 @@ router.post('/leads/import', asyncHandler(async (req, res) => {
   const importConsent = attestsCallConsent
     ? { call: 'granted', call_source: 'import_attestation', call_recorded_at: new Date().toISOString() }
     : {};
+  const tenantProjects = await db.query('SELECT id, LOWER(name) AS name FROM projects WHERE tenant_id = $1', [req.tenantId]);
+  const projectById = new Set(tenantProjects.rows.map((p) => String(p.id)));
+  const projectByName = new Map(tenantProjects.rows.map((p) => [p.name, p.id]));
+  const resolveImportProject = (row) => {
+    if (row.project_id && projectById.has(String(row.project_id).trim())) return String(row.project_id).trim();
+    if (row.project) return projectByName.get(String(row.project).trim().toLowerCase()) || null;
+    return null;
+  };
   let imported = 0;
   const insertErrors = [];
   for (const row of fresh) {
@@ -233,7 +245,7 @@ router.post('/leads/import', asyncHandler(async (req, res) => {
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'new', $8::jsonb, $9::jsonb, NOW(), NOW())`,
         [
           req.tenantId,
-          row.project_id || null,
+          resolveImportProject(row),
           row.name,
           row.phone,
           row.email || null,
@@ -390,7 +402,7 @@ router.patch('/leads/:leadId', asyncHandler(async (req, res) => {
     params.push(status);
   }
   if (metadata !== undefined) { updates.push(`metadata = $${i++}`); params.push(JSON.stringify(metadata)); }
-  const nextProject = project_id || projectId;
+  const nextProject = 'project_id' in (req.body || {}) ? project_id : projectId;
   if (nextProject !== undefined) { updates.push(`project_id = $${i++}`); params.push(nextProject || null); }
   const nextAssignee = assigned_to !== undefined ? assigned_to : assignedTo;
   if (nextAssignee !== undefined && !seesAllLeads(req.role)) {
@@ -523,10 +535,15 @@ router.post('/lead/status', asyncHandler(async (req, res) => {
 // POST /v1/leads/:leadId/notes — append a note atomically
 router.post('/leads/:leadId/notes', asyncHandler(async (req, res) => {
   const { leadId } = req.params;
-  const { text, author } = req.body;
+  const { text } = req.body;
   if (!text?.trim()) return res.status(400).json({ error: 'Note text required' });
 
-  const note = { id: Date.now().toString(), text: text.trim(), author: author || 'Admin', timestamp: new Date().toISOString() };
+  const me = await db.query(
+    'SELECT full_name FROM user_profiles WHERE user_id = $1 AND tenant_id = $2 LIMIT 1',
+    [req.userId, req.tenantId]
+  ).catch(() => ({ rows: [] }));
+  const author = me.rows[0]?.full_name || req.userEmail || 'Team member';
+  const note = { id: Date.now().toString(), text: text.trim(), author, timestamp: new Date().toISOString() };
   await db.query(
     `UPDATE leads
      SET metadata = jsonb_set(

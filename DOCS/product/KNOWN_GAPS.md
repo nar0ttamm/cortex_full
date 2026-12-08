@@ -14,4 +14,6 @@ Still open, on purpose:
 - Web push is not configured. The app can be installed, and an offline note is shown, but phones are not subscribed for push.
 - Virtual-number buying is not built. The phone number stays the one already on the phone computer.
 - Circuit breaker state is per API instance, not saved in the database.
-- A native speaker and a lawyer still need to review the language and the draft legal pages.
+- A native speaker and a lawyer still need to review the language and the legal pages.
+- Automatic call queue stays off (`CALL_QUEUE_ENABLED` is not true). Manual Call now is still allowed by design when env is configured; production calling spend stays gated by ops.
+- `/me` optionally exposing a calling-enabled flag for the CRM chrome is still open; operators rely on env and copy today.

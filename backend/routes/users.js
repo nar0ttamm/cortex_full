@@ -67,7 +67,7 @@ router.get('/users/me', asyncHandler(async (req, res) => {
   );
 
   if (!result.rows.length) {
-    return res.json({ profile: null, role: 'admin' }); // Default to admin for existing users
+    return res.json({ profile: null, role: null });
   }
 
   return res.json({ profile: result.rows[0], role: result.rows[0].role });
@@ -172,7 +172,7 @@ router.post('/users/create', asyncHandler(async (req, res) => {
     const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
-      body: JSON.stringify({ type: 'recovery', email, redirect_to: `${crmUrl}/auth/callback?next=/reset-password/update` }),
+      body: JSON.stringify({ type: 'recovery', email, redirect_to: `${crmUrl}/auth/callback?next=${encodeURIComponent('/reset-password/update?invite=1')}` }),
     });
     const link = await linkRes.json().catch(() => ({}));
     const actionLink = link.action_link || link.properties?.action_link;
@@ -203,6 +203,20 @@ router.patch('/users/:userId', asyncHandler(async (req, res) => {
   const { tenantId, role, isActive, fullName, phone, position } = req.body;
 
   if (!tenantId) return res.status(400).json({ error: 'tenantId required' });
+  if (!['admin', 'manager'].includes(req.role)) {
+    return res.status(403).json({ error: 'Only admins and managers can change people' });
+  }
+  if (role !== undefined && role !== null && !['admin', 'manager', 'executive'].includes(role)) {
+    return res.status(400).json({ error: 'Role must be admin, manager, or executive' });
+  }
+  if (userId === req.userId && ((role && role !== req.role) || isActive === false)) {
+    return res.status(400).json({ error: 'You cannot change your own role or switch yourself off' });
+  }
+  const target = await db.query('SELECT role FROM user_profiles WHERE user_id = $1 AND tenant_id = $2', [userId, tenantId]);
+  if (!target.rows.length) return res.status(404).json({ error: 'User not found' });
+  if (req.role !== 'admin' && (role === 'admin' || target.rows[0].role === 'admin')) {
+    return res.status(403).json({ error: 'Only an admin can change an admin or make someone admin' });
+  }
 
   const result = await db.query(
     `UPDATE user_profiles

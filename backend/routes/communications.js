@@ -36,7 +36,7 @@ router.get('/communications/threads', asyncHandler(async (req, res) => {
        SELECT c.lead_id, c.channel, c.direction, COALESCE(c.subject, c.message) AS preview, c.status, c.created_at
        FROM communications c WHERE c.tenant_id = $1 AND c.channel <> 'call'
        UNION ALL
-       SELECT k.lead_id, 'call', 'outbound', COALESCE(ct.summary, 'AI call · ' || COALESCE(k.outcome, k.status)), k.status, k.created_at
+       SELECT k.lead_id, 'call', 'outbound', COALESCE(ct.summary, INITCAP(REPLACE(COALESCE(k.outcome, k.status, 'call'), '_', ' '))), k.status, k.created_at
        FROM calls k LEFT JOIN call_transcripts ct ON ct.call_id = k.id
        WHERE k.tenant_id = $1 AND LOWER(COALESCE(k.status, '')) <> 'failed'
      )

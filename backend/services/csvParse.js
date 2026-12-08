@@ -89,6 +89,7 @@ function leadFromCsvRow(value) {
     inquiry: pick('inquiry', 'message', 'query', 'requirement'),
     source: pick('source', 'campaign') || 'CSV Import',
     project_id: pick('project_id', 'projectid'),
+    project: pick('project', 'project name', 'project_name'),
   };
 }
 

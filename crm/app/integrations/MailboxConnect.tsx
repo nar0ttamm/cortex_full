@@ -15,8 +15,8 @@ type Payload = {
 };
 
 const PROVIDERS = [
-  { id: 'gmail' as const, title: 'Gmail', logo: <GmailLogo />, blurb: 'One click. Lead and appointment email sends from this Gmail mailbox. No domain or DNS setup.' },
-  { id: 'outlook' as const, title: 'Outlook', logo: <OutlookLogo />, blurb: 'One click. Lead and appointment email sends from this Outlook mailbox. No domain or DNS setup.' },
+  { id: 'gmail' as const, title: 'Gmail', logo: <GmailLogo />, blurb: 'One click. Lead and site visit emails go out from your own Gmail address. Nothing else to set up.' },
+  { id: 'outlook' as const, title: 'Outlook', logo: <OutlookLogo />, blurb: 'One click. Lead and site visit emails go out from your own Outlook address. Nothing else to set up.' },
 ];
 
 const RETURN_ERRORS: Record<string, string> = {
@@ -26,8 +26,8 @@ const RETURN_ERRORS: Record<string, string> = {
   outlook_state: 'The Outlook connection expired. Try again.',
   gmail_token: 'Gmail did not finish connecting. Try again.',
   outlook_token: 'Outlook did not finish connecting. Try again.',
-  gmail_not_configured: 'Gmail sign-in is not configured on the server yet.',
-  outlook_not_configured: 'Outlook sign-in is not configured on the server yet.',
+  gmail_not_configured: 'Gmail connection is not switched on for CortexFlow yet.',
+  outlook_not_configured: 'Outlook connection is not switched on for CortexFlow yet.',
 };
 
 const btn = 'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50';
@@ -84,19 +84,19 @@ export function MailboxConnect({ canManage, onNotice }: { canManage: boolean; on
                 {provider.logo}
                 <div>
                   <h3 className="text-sm font-semibold text-[var(--fg)]">{provider.title}</h3>
-                  <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Tenant mailbox</p>
+                  <p className="mt-0.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Your business email</p>
                 </div>
               </div>
               {saved?.is_default ? <Badge tone="teal">Sending</Badge> : saved ? <Badge tone="gold">Saved</Badge> : <Badge tone="muted">Not connected</Badge>}
             </div>
             <div className="mt-3 flex-1 space-y-3 text-sm text-[var(--fg-muted)]">
               <p>{provider.blurb}</p>
-              {saved && <p className="text-xs">Mailbox <span className="font-medium text-[var(--fg)]">{saved.email}</span>{saved.is_default ? ' is the sender for lead and appointment email.' : ' is saved. Turn it on to send from it.'}</p>}
+              {saved && <p className="text-xs">Mailbox <span className="font-medium text-[var(--fg)]">{saved.email}</span>{saved.is_default ? ' sends your lead and site visit emails.' : ' is saved. Press Use for sending to switch to it.'}</p>}
               {!saved && data?.domain_sender?.active && (
-                <p className="text-xs">Until this is connected, those emails send from {data.domain_sender.email || 'the CortexFlow domain'}.</p>
+                <p className="text-xs">Until you connect one, these emails go from {data.domain_sender.email || 'the CortexFlow address'}.</p>
               )}
-              <p className="text-xs">Signup and password-reset mail stay on Supabase. This only changes lead, appointment, and invite email.</p>
-              {!ready(provider.id) && <p className="text-xs">{provider.title} sign-in is not configured on the server yet.</p>}
+              <p className="text-xs">Login and password-reset emails always come from CortexFlow.</p>
+              {!ready(provider.id) && <p className="text-xs text-[var(--gold)]">{provider.title} connection is not switched on for CortexFlow yet.</p>}
               {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             </div>
             {canManage && (
