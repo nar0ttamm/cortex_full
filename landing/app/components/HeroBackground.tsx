@@ -38,6 +38,7 @@ export function HeroBackground() {
         className="absolute right-0 top-24 h-72 w-72 rounded-full blur-3xl"
         style={{ background: "radial-gradient(circle, rgba(196,132,29,0.12), transparent 70%)" }}
       />
+      <div className="absolute left-1/2 top-[18%] h-[34rem] w-[34rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(226,75,27,0.16),transparent_62%)] blur-2xl" />
     </div>
   );
 }

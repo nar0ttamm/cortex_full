@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { PageLoader } from "./components/PageLoader";
+import { ScrollProgress } from "./components/ScrollProgress";
 import { SITE_NAME, SITE_URL } from "./lib/site";
 import "./globals.css";
 
@@ -56,6 +57,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${jakarta.variable} ${instrument.variable} antialiased`}>
+        <ScrollProgress />
         <PageLoader />
         {children}
       </body>
