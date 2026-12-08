@@ -118,4 +118,32 @@ router.post('/support/reports', asyncHandler(async (req, res) => {
   return res.status(201).json({ report: r.rows[0] });
 }));
 
+router.get('/workspace/announcement', asyncHandler(async (_req, res) => {
+  const { getPlatformSettings } = require('../services/platformSettings');
+  const settings = await getPlatformSettings();
+  const banner = settings.announcement || {};
+  const expired = banner.expires_at && new Date(banner.expires_at).getTime() < Date.now();
+  if (!banner.title || expired) return res.json({ announcement: null });
+  res.json({ announcement: { title: banner.title, body: banner.body || '', severity: banner.severity || 'info' } });
+}));
+
+router.get('/notifications', asyncHandler(async (req, res) => {
+  const r = await db.query(
+    `SELECT id, title, body, created_at, read_at
+     FROM in_app_notifications
+     WHERE tenant_id = $1 AND user_id = $2
+     ORDER BY created_at DESC LIMIT 20`,
+    [req.tenantId, req.userId]
+  ).catch(() => ({ rows: [] }));
+  res.json({ notifications: r.rows });
+}));
+
+router.post('/notifications/:id/read', asyncHandler(async (req, res) => {
+  await db.query(
+    `UPDATE in_app_notifications SET read_at = NOW() WHERE id = $1 AND tenant_id = $2 AND user_id = $3`,
+    [req.params.id, req.tenantId, req.userId]
+  ).catch(() => {});
+  res.json({ ok: true });
+}));
+
 module.exports = router;

@@ -24,7 +24,7 @@ Branch: `master-build`.
 | CRM UX audit + schema mismatch follow-up | done in code | Fixed broken usage/dashboard SQL, stale queue recovery, project clear, notes author, role gates, agent gender, knowledge/comms wording, team edit/delete, workspace fields, trial copy (7 days), dead AppHeader/ClientProfilePanel removed. Calling and queue stay off. |
 | P11 landing rebuild | done in code | Pricing restored with premium cards; Try the agent hero; flow/languages/security/FAQ/contact; SEO; resources; voice off by default. Static export removed so `/admin` can auth. |
 | P10 try-agent shells | done in code | CRM sandbox chat + landing sample chat; voice/test-call disabled. |
-| P9 platform admin | done in code (core) | Live at `https://cortexflow.in/admin` with Supabase password login; CRM `/admin` redirects there. Overview + emergency stop + calling window + tenant counts. Deep cost metering / number inventory still open. |
+| P9 platform admin | done in code (core) | Operator host `admin.cortexflow.in`. Tenants, stop, hours, breaker, announcement, numbers, flags, support inbox. Vendor balances and buying numbers stay off. |
 | P7 leftovers | partial | Conversation tab + redirects; Add leads menu; glossary; walkthrough; install prompt. Settings still deep-links to existing pages. |
 | P6.2 summary | done in code | `GET /v1/dashboard/summary`. |
 | P3 offline harness | partial | Scenario JSON shape + prompt checks. Live runs still skipped. |

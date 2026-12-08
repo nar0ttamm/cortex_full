@@ -11,6 +11,7 @@ import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
 import { Walkthrough } from './Walkthrough';
 import { InstallPrompt } from './InstallPrompt';
+import { AnnouncementBanner } from './AnnouncementBanner';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 
 type Props = {
@@ -60,7 +61,8 @@ export function AppShell({ children, title, actions }: Props) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden pb-14 lg:pb-0">
+        <AnnouncementBanner />
         <header className="flex h-16 shrink-0 items-stretch border-b border-[var(--border)] bg-[var(--bg-elevated)]/90 shadow-[var(--shadow-sm)] backdrop-blur-xl">
           <div className="flex lg:hidden"><BrandMark flush /></div>
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 lg:px-5">

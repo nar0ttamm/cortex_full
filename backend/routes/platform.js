@@ -140,6 +140,25 @@ router.patch('/platform/tenants/:tenantId', asyncHandler(async (req, res) => {
     params.push(body.status);
     sets.push(`status = $${params.length}`);
   }
+  if (body.concurrency != null || body.flags) {
+    const current = await db.query(`SELECT settings FROM tenants WHERE id = $1`, [req.params.tenantId]);
+    if (!current.rows[0]) return res.status(404).json({ error: 'Tenant not found' });
+    const settings = { ...(current.rows[0].settings || {}) };
+    if (body.concurrency != null) {
+      const n = Number(body.concurrency);
+      if (!Number.isInteger(n) || n < 1 || n > 20) return res.status(400).json({ error: 'concurrency must be 1-20' });
+      settings.concurrency_override = n;
+    }
+    if (body.flags && typeof body.flags === 'object') {
+      settings.feature_flags = {
+        ...(settings.feature_flags || {}),
+        new_enquiries: Boolean(body.flags.new_enquiries),
+        landing_demo: Boolean(body.flags.landing_demo),
+      };
+    }
+    params.push(JSON.stringify(settings));
+    sets.push(`settings = $${params.length}::jsonb`);
+  }
   if (body.trial_ends_at !== undefined) {
     if (body.trial_ends_at === null || body.trial_ends_at === '') {
       sets.push('trial_ends_at = NULL');
@@ -176,6 +195,58 @@ router.post('/platform/tenants/:tenantId/comp', asyncHandler(async (req, res) =>
   if (!r.rows[0]) return res.status(404).json({ error: 'Tenant not found' });
   await audit({ tenantId: req.params.tenantId, action: 'comp_granted', entityType: 'tenant', entityId: req.params.tenantId, metadata: { until: until.toISOString(), actor: req.platformActor } });
   res.json({ id: r.rows[0].id, comp_until: until.toISOString() });
+}));
+
+router.get('/platform/numbers', asyncHandler(async (_req, res) => {
+  const r = await db.query(
+    `SELECT id, e164, provider, status, tenant_id, series_type, daily_cap, kyc_reference, created_at
+     FROM phone_numbers ORDER BY created_at DESC LIMIT 200`
+  ).catch(() => ({ rows: [] }));
+  res.json({ numbers: r.rows });
+}));
+
+router.post('/platform/numbers', asyncHandler(async (req, res) => {
+  const e164 = String(req.body?.e164 || '').trim();
+  if (!/^\+[1-9]\d{7,14}$/.test(e164)) return res.status(400).json({ error: 'e164 must look like +9198xxxxxxx' });
+  const status = req.body?.status || 'available';
+  if (!['available', 'assigned', 'quarantined', 'retired'].includes(status)) {
+    return res.status(400).json({ error: 'status must be available, assigned, quarantined, or retired' });
+  }
+  const r = await db.query(
+    `INSERT INTO phone_numbers (e164, provider, status, tenant_id, series_type, daily_cap, kyc_reference)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, e164, status`,
+    [e164, req.body?.provider || 'telnyx', status, req.body?.tenant_id || null, req.body?.series_type || null, req.body?.daily_cap || null, req.body?.kyc_reference || null]
+  );
+  await audit({ action: 'platform_number_added', entityType: 'phone_number', entityId: r.rows[0].id, metadata: { actor: req.platformActor, status } });
+  res.status(201).json(r.rows[0]);
+}));
+
+router.get('/platform/support', asyncHandler(async (_req, res) => {
+  const r = await db.query(
+    `SELECT id, category, left(description, 280) AS description, created_at
+     FROM support_reports ORDER BY created_at DESC LIMIT 50`
+  ).catch(() => ({ rows: [] }));
+  res.json({ reports: r.rows });
+}));
+
+router.get('/platform/flags', asyncHandler(async (_req, res) => {
+  const r = await db.query(
+    `SELECT COALESCE(NULLIF(reason, ''), 'unspecified') AS reason, COUNT(*)::int AS n
+     FROM call_flags GROUP BY 1 ORDER BY n DESC`
+  ).catch(() => ({ rows: [] }));
+  res.json({ counts: r.rows });
+}));
+
+router.get('/platform/usage', asyncHandler(async (_req, res) => {
+  const r = await db.query(
+    `SELECT tenant_id, kind, SUM(quantity)::float AS quantity
+     FROM usage_events
+     WHERE created_at > NOW() - INTERVAL '30 days'
+     GROUP BY tenant_id, kind
+     ORDER BY quantity DESC
+     LIMIT 100`
+  ).catch(() => ({ rows: [] }));
+  res.json({ rows: r.rows });
 }));
 
 router.get('/platform/activity', asyncHandler(async (_req, res) => {

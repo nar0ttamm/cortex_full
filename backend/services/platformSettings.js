@@ -15,6 +15,8 @@ const DEFAULTS = {
     retry_outcomes: ['no_answer', 'user_busy', 'voicemail_or_machine', 'no_response', 'technical_failure'],
   },
   emergency_stop: { active: false },
+  announcement: { title: '', body: '', severity: 'info', expires_at: null },
+  usage_rates: { telephony_per_minute: 0, stt_per_minute: 0, tts_per_1k_chars: 0, llm_per_1k_tokens: 0 },
 };
 
 const CACHE_MS = 15 * 1000;
@@ -51,6 +53,10 @@ async function setPlatformSetting(key, value, actor) {
   if (key === 'calling_window') {
     const err = validateCallingWindow({ ...DEFAULTS.calling_window, ...value });
     if (err) throw Object.assign(new Error(err), { status: 400 });
+  }
+  if (key === 'announcement') {
+    const severity = value.severity || 'info';
+    if (!['info', 'warning'].includes(severity)) throw Object.assign(new Error('severity must be info or warning'), { status: 400 });
   }
   if (key === 'campaign_limits') {
     const max = Number(value.max_attempts ?? 3);

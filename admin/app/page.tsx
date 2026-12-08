@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
 import { platformFetch } from "../lib/backendAuth";
+import { OperatorOps } from "./ops";
 
 type Tenant = {
   id: string;
@@ -34,7 +35,7 @@ const STATUSES = ["active", "paused", "suspended"];
 
 export default function OperatorHome() {
   const router = useRouter();
-  const [tab, setTab] = useState<"overview" | "tenants" | "system">("overview");
+  const [tab, setTab] = useState<"overview" | "tenants" | "system" | "ops">("overview");
   const [data, setData] = useState<Overview | null>(null);
   const [events, setEvents] = useState<Activity[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export default function OperatorHome() {
         </div>
 
         <div className="mt-6 flex gap-2">
-          {(["overview", "tenants", "system"] as const).map((id) => (
+          {(["overview", "tenants", "system", "ops"] as const).map((id) => (
             <button
               key={id}
               type="button"
@@ -256,6 +257,8 @@ export default function OperatorHome() {
             </table>
           </section>
         )}
+
+        {data && tab === "ops" && <OperatorOps busy={busy} onError={setError} onNotice={setNotice} />}
 
         {data && tab === "system" && (
           <div className="mt-6 space-y-4">
