@@ -24,6 +24,7 @@ const PROTECTED_PREFIXES = [
   '/settings',
   '/leaderboard',
   '/try-agent',
+  '/report',
   '/site-visits',
   '/welcome',
   '/reset-password/update',

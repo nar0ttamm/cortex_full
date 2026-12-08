@@ -14,10 +14,10 @@ Branch: `master-build`.
 | P2.1 | done | `ci.yml`. Nightly eval workflow not added. |
 | P2.2–P2.8, P2.10 | done in code | Breaker state is in-process, not the database. |
 | P2.9 | left out | The owner has no Google Cloud credit. The phone computer is not changed. |
-| P2.11 | not done | Call timing is not written into `call_analytics`. |
+| P2.11 | partial | The phone service now posts talk time and outcome into `call_analytics` at the end of a call. It is not on the phone computer yet, and model timing is not collected. |
 | P3.1–P3.2 | partial | Composer, classifiers, offline bench. No live model runs. |
 | P3.3 | left out | A live tune loop would spend model credit. |
 | P4.2–P4.7 | partial | Slot tools, visit hours in Settings, show-up rate on Home, reminders queued and not sent. WhatsApp stays unsent until a template is approved. |
 | P5 visibility | partial | Home, conversion, and the lead list use hierarchy SQL. The org-chart editor is still the existing Team page. |
-| P7–P11 | partial | Home, Calls, and Site visits are renamed. Settings, leaderboard, search, installable app shell, `/admin`, and draft legal pages are in. Practice chat and the landing voice demo stay off. |
+| P7–P11 | partial | Home, Calls, and Site visits are renamed. Settings, leaderboard, search, report-a-problem, installable app shell, `/admin`, and draft legal pages are in. Practice chat and the landing voice demo stay off. The funnel still loads leads in the API process. |
 | P12 | done as a status report | Checklist and runbook written. Product work above is incomplete. |

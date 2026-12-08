@@ -1032,3 +1032,18 @@ async def bot(runner_args: RunnerArguments) -> None:
         proposed_appointment_iso=summary_data.get("proposed_appointment_iso"),
         extra={"segments": state["segments"], "callback_time": state.get("callback_time")},
     )
+    try:
+        await _client().post(
+            f"{BACKEND_URL}/v1/calls/tools/log-analytics",
+            json={
+                "call_id": call_id,
+                "tenant_id": tenant_id,
+                "lead_id": lead_id,
+                "talk_duration_seconds": duration_s,
+                "appointment_booked": bool(summary_data.get("appointment_requested", False)),
+                "outcome": summary_data.get("outcome", "unknown"),
+            },
+            timeout=10,
+        )
+    except Exception as exc:
+        logger.warning(f"[bot] log-analytics failed: {exc!r}")

@@ -19,6 +19,7 @@ const ITEMS: Item[] = [
   { label: 'Settings', href: '/settings', hint: 'workspace billing connections team', roles: ['admin', 'manager'] },
   { label: 'Leaderboard', href: '/leaderboard', hint: 'ranking' },
   { label: 'Messages', href: '/communications', hint: 'whatsapp', roles: ['admin', 'manager'] },
+  { label: 'Report a problem', href: '/report', hint: 'support help' },
 ];
 
 export function CommandPalette({ role }: { role: string | null | undefined }) {

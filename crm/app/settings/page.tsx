@@ -18,6 +18,7 @@ const LINKS = [
   { href: '/billing', label: 'Billing', detail: 'Trial and how to start a paid plan.', roles: ['admin'] },
   { href: '/knowledge', label: 'Knowledge', detail: 'Facts the agent is allowed to say.', roles: ['admin', 'manager'] },
   { href: '/communications', label: 'Messages', detail: 'WhatsApp and email history.', roles: ['admin', 'manager'] },
+  { href: '/report', label: 'Report a problem', detail: 'Send a note to CortexFlow. Lead names and phones are not included.', roles: ['admin', 'manager', 'executive'] },
 ];
 
 export default function SettingsPage() {

@@ -87,6 +87,7 @@ export function titleForPath(pathname: string): string | null {
   if (pathname.startsWith('/knowledge')) return 'Knowledge';
   if (pathname.startsWith('/communications')) return 'Messages';
   if (pathname.startsWith('/try-agent')) return 'Try the agent';
+  if (pathname.startsWith('/report')) return 'Report a problem';
   for (const group of navForRole('admin')) {
     for (const item of group.items) {
       const matches = item.match || [item.href];
@@ -235,6 +236,10 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
         {!collapsed && workspace?.email && (
           <p className="truncate px-3 text-[11px] text-[var(--fg-muted)]" title={workspace.email}>{workspace.email}</p>
         )}
+        <Link href="/report" onClick={onClose} className={`flex items-center gap-2 rounded-xl text-xs font-medium text-[var(--fg-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--fg)] ${collapsed ? 'justify-center p-2' : 'px-3 py-2'}`}>
+          {!collapsed && <span>Report a problem</span>}
+          {collapsed && <span aria-label="Report a problem">?</span>}
+        </Link>
         <div className={`flex ${collapsed ? 'flex-col items-center gap-1' : 'items-center gap-1'}`}>
           <button
             onClick={handleLogout}
