@@ -16,7 +16,7 @@ const { requireUser, isPublicPath } = require('./middleware/auth');
 const { rateLimit, clientIp } = require('./middleware/rateLimit');
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
-const allowedOrigins = [config.crmUrl, 'https://www.cortexflow.in', 'https://cortexflow.in']
+const allowedOrigins = [config.crmUrl, 'https://www.cortexflow.in', 'https://cortexflow.in', 'https://admin.cortexflow.in']
   .concat(String(process.env.CORS_ORIGINS || '').split(','))
   .map((s) => s.trim())
   .filter(Boolean);

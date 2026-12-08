@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "../../lib/supabase/client";
-import { platformFetch } from "../../lib/backendAuth";
+import { createClient } from "../lib/supabase/client";
+import { platformFetch } from "../lib/backendAuth";
 
 type Overview = {
   health?: { status?: string; automatic_calling?: string; demo_calls?: string };
@@ -77,7 +76,7 @@ export default function LandingAdminPage() {
       }
       await platformFetch("/v1/platform/emergency-stop", {
         method: "POST",
-        body: JSON.stringify({ active, confirm, reason: "Landing admin" }),
+        body: JSON.stringify({ active, confirm, reason: "Operator console" }),
       });
       setNotice(active ? "Emergency stop is on." : "Emergency stop cleared.");
       await load();
@@ -91,7 +90,7 @@ export default function LandingAdminPage() {
   async function signOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.replace("/admin/login");
+    router.replace("/login");
   }
 
   const stopped = Boolean(data?.settings?.emergency_stop?.active);
@@ -101,14 +100,13 @@ export default function LandingAdminPage() {
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">cortexflow.in/admin</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">admin.cortexflow.in</p>
             <h1 className="mt-2 font-serif text-4xl">Platform control</h1>
             <p className="mt-2 max-w-2xl text-sm text-[var(--fg-muted)]">
               Segregated from the CRM. Never shows lead names, phones, transcripts, or messages. Signed in as {email || "…"}.
             </p>
           </div>
           <div className="flex gap-2">
-            <Link href="/" className="btn-secondary !py-2 text-sm">Site</Link>
             <button type="button" className="btn-secondary !py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
           </div>
         </div>

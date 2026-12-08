@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta);
+  --font-serif: var(--font-instrument);
+}
+
+:root {
+  --bg: #f4f0ea;
+  --bg-elevated: #fffdf9;
+  --bg-ink: #1a1714;
+  --fg: #1a1714;
+  --fg-muted: #6b645b;
+  --accent: #e24b1b;
+  --accent-hover: #c43e14;
+  --accent-soft: #fde8df;
+  --teal: #1a6b63;
+  --teal-soft: #e4f3f0;
+  --border: #e5ddd2;
+  --glow: rgba(226, 75, 27, 0.18);
+  --shadow-sm: 0 1px 2px rgba(26, 23, 20, 0.04);
+  --shadow-lg: 0 24px 60px rgba(26, 23, 20, 0.1);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-plus-jakarta), system-ui, sans-serif;
+}
+
+.font-serif {
+  font-family: var(--font-instrument), Georgia, serif;
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  padding: 0.85rem 1.4rem;
+}
+
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: 0.6; }
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  font-weight: 600;
+  padding: 0.85rem 1.4rem;
+  border: 1px solid var(--border);
+}
+
+.input-field {
+  width: 100%;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: #fff;
+  padding: 0.85rem 1rem;
+  font-size: 0.95rem;
+  color: var(--fg);
+  outline: none;
+}
+
+.input-field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}

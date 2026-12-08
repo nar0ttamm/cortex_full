@@ -6,7 +6,8 @@ Verified from the Vercel team connected to this workspace and from files in the 
 
 | App | Vercel project | Production domain | Git |
 |---|---|---|---|
-| Marketing | `landing` (`prj_eCL9ywXKOrtyVvyUIvvYm77vxr1O`) | `www.cortexflow.in`, `cortexflow.in` | Same GitHub repo. Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BACKEND_URL`. Platform admin at `/admin`. |
+| Marketing | `landing` (`prj_eCL9ywXKOrtyVvyUIvvYm77vxr1O`) | `www.cortexflow.in`, `cortexflow.in` | Same GitHub repo. No operator UI. |
+| Operator | `cortexflow-admin` (root directory `admin/`) | `admin.cortexflow.in` (DNS set by the owner) | Same repo, separate Vercel project. |
 | CRM | `crm` (`prj_dgHgalBUktWIkwfcWTw6hvIg8U81`) | `crm.cortexflow.in` verified. Also `crm-sage-xi.vercel.app` | `nar0ttamm/cortex_full` branch `main` |
 | API | `cortex-backend-api` (`prj_Q2xTgjUScHCbI6sGPMzDYc9aB5gg`) | `cortex-backend-api.vercel.app` | Same repo and branch |
 

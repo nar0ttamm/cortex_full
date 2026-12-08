@@ -76,9 +76,41 @@ async function resolveTenantForUser(userId) {
   return { tenantId: userId, role: 'admin', isActive: true, hasProfile: false };
 }
 
+async function lookupAuthUser(supabaseUrl, anonKey, token) {
+  const resp = await fetch(`${String(supabaseUrl).replace(/\/$/, '')}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${token}`, apikey: anonKey },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!resp.ok) return null;
+  const user = await resp.json();
+  return user?.id ? user : null;
+}
+
+async function operatorUser(token) {
+  const url = process.env.ADMIN_SUPABASE_URL;
+  const key = process.env.ADMIN_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return lookupAuthUser(url, key, token);
+}
+
+function acceptOperator(req, res, next, user) {
+  if (!String(req.path || '').startsWith('/v1/platform')) {
+    return res.status(403).json({ error: 'Operator session cannot access the CRM API' });
+  }
+  req.userId = user.id;
+  req.userEmail = user.email || null;
+  req.userMetadata = user.user_metadata || {};
+  req.operatorAuth = true;
+  req.tenantId = null;
+  req.role = null;
+  req.hasProfile = false;
+  return next();
+}
+
 /**
  * Require a valid Supabase user JWT. Sets req.userId, req.userEmail, req.tenantId, req.role.
  * If the request names a tenant_id (body/params/query), it must match the session tenant.
+ * Tokens from ADMIN_SUPABASE_URL are accepted only on /v1/platform.
  */
 async function requireUser(req, res, next) {
   const token = bearerToken(req);
@@ -107,6 +139,8 @@ async function requireUser(req, res, next) {
         signal: AbortSignal.timeout(8000),
       });
       if (!resp.ok) {
+        const operator = await operatorUser(token);
+        if (operator) return acceptOperator(req, res, next, operator);
         return res.status(401).json({ error: 'Invalid or expired session' });
       }
       user = await resp.json();

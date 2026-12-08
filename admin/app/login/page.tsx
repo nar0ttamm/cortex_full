@@ -1,19 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "../../../lib/supabase/client";
+import { createClient } from "../../lib/supabase/client";
 
-function AdminLoginForm() {
+function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(
-    params.get("error") === "config"
-      ? "Admin login is not configured yet (Supabase env missing on landing)."
-      : ""
+    params.get("error") === "config" ? "Operator auth is not configured on this host yet." : ""
   );
   const [busy, setBusy] = useState(false);
 
@@ -28,7 +25,7 @@ function AdminLoginForm() {
         password,
       });
       if (authError) throw authError;
-      router.replace(params.get("next") || "/admin");
+      router.replace(params.get("next") || "/");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not sign in");
@@ -39,11 +36,11 @@ function AdminLoginForm() {
 
   return (
     <div className="w-full max-w-md rounded-[1.6rem] border border-[var(--border)] bg-[var(--bg-elevated)] p-8 shadow-[var(--shadow-lg)]">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">CortexFlow platform</p>
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">admin.cortexflow.in</p>
       <h1 className="mt-2 font-serif text-3xl">Operator sign in</h1>
-        <p className="mt-2 text-sm text-[var(--fg-muted)]">
-          Operator sign-in only. This screen is not part of the CRM and is not linked from it.
-        </p>
+      <p className="mt-2 text-sm text-[var(--fg-muted)]">
+        Separate host, separate from the CRM and the marketing site.
+      </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <label className="block text-xs font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
           Email
@@ -58,18 +55,15 @@ function AdminLoginForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-      <Link href="/" className="mt-5 inline-block text-sm font-semibold text-[var(--fg-muted)]">
-        Back to site
-      </Link>
     </div>
   );
 }
 
-export default function AdminLoginPage() {
+export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4">
       <Suspense fallback={<p className="text-sm text-[var(--fg-muted)]">Loading…</p>}>
-        <AdminLoginForm />
+        <LoginForm />
       </Suspense>
     </main>
   );
