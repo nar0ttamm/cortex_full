@@ -20,6 +20,11 @@ const PROTECTED_PREFIXES = [
   '/agent',
   '/knowledge',
   '/platform',
+  '/admin',
+  '/settings',
+  '/leaderboard',
+  '/try-agent',
+  '/site-visits',
   '/welcome',
   '/reset-password/update',
 ];
@@ -36,6 +41,13 @@ function isAuthPage(pathname: string): boolean {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname === '/platform' || pathname.startsWith('/platform/')) {
+    return NextResponse.redirect(new URL('/admin', request.url));
+  }
+  if (pathname === '/site-visits' || pathname.startsWith('/site-visits/')) {
+    return NextResponse.redirect(new URL('/appointments', request.url));
+  }
 
   if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.startsWith('/auth')) {
     return NextResponse.next();

@@ -68,7 +68,13 @@ export function Footer() {
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-[var(--border)] pt-6 text-sm text-[var(--fg-muted)] md:flex-row md:items-center md:justify-between">
           <p>© {new Date().getFullYear()} CortexFlow AI. All rights reserved.</p>
-          <p>Secure by design · Your pipeline stays yours</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/legal/terms">Terms</Link>
+            <Link href="/legal/privacy">Privacy</Link>
+            <Link href="/legal/calling">Calling policy</Link>
+            <Link href="/legal/refunds">Refunds</Link>
+            <Link href="/legal/cookies">Cookies</Link>
+          </div>
         </div>
       </div>
     </footer>

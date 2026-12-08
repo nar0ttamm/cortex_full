@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { AppShell } from '../components/AppShell';
 import { Page, PageHeader, Section, ErrorState, Notice } from '../components/ui';
 import { getBackendAuthHeaders } from '@/lib/backendAuth';
@@ -80,6 +81,10 @@ export default function AgentPage() {
     <AppShell>
       <Page>
         <PageHeader title="AI agent" description="One agent for the workspace. Each campaign adds its own objective, offer, and instructions when a call starts." />
+        <div className="flex flex-wrap gap-2 text-sm">
+          <Link href="/knowledge" className="rounded-full border border-[var(--border)] px-3 py-1.5 font-medium text-[var(--fg)] hover:bg-[var(--bg-warm)]">Knowledge</Link>
+          <Link href="/try-agent" className="rounded-full border border-[var(--border)] px-3 py-1.5 font-medium text-[var(--fg)] hover:bg-[var(--bg-warm)]">Try the agent</Link>
+        </div>
         {error && <ErrorState message={error} />}
         {saved && <Notice tone="success">Saved. The next call uses this configuration.</Notice>}
         <Section title="Identity">

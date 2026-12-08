@@ -115,7 +115,7 @@ function CallsContent() {
   return (
     <Page>
       <PageHeader
-        title="AI calls"
+        title="Calls"
         description="Every outbound AI call from this workspace. Dial requests that failed before reaching the carrier are kept separately under System failures."
       />
 

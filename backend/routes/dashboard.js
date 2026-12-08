@@ -1,15 +1,11 @@
 const { Router } = require('express');
 const db = require('../db');
 const asyncHandler = require('../utils/asyncHandler');
-const { seesAllLeads } = require('../services/leadAccess');
+const { seesAllLeads, hierarchyVisibilitySql } = require('../services/leadAccess');
 const { parseDashboardRange } = require('../services/dateRange');
 const { callAggregateSql, normalizeCallMetrics } = require('../services/callMetrics');
 
 const router = Router();
-
-function visibility(alias, seesAllParam, userParam) {
-  return ` AND ($${seesAllParam}::boolean OR ${alias}.assigned_to IS NULL OR ${alias}.assigned_to = (SELECT id FROM user_profiles WHERE user_id = $${userParam} AND tenant_id = ${alias}.tenant_id LIMIT 1))`;
-}
 
 const INTERESTED = `('interested', 'appointment_scheduled', 'confirmed')`;
 
@@ -20,11 +16,12 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
   if (!tenantId) return res.status(403).json({ error: 'Tenant mismatch' });
   const seesAll = seesAllLeads(req.role);
   const params = [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), seesAll, req.userId || null];
-  const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${visibility('l', 4, 5)}`;
-  const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${visibility('l', 4, 5)}`;
-  const visibleOnly = `l.tenant_id = $1${visibility('l', 4, 5)}`;
+  const scopeSql = hierarchyVisibilitySql('l', req.role, 5).sql;
+  const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${scopeSql}`;
+  const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${scopeSql}`;
+  const visibleOnly = `l.tenant_id = $1${scopeSql}`;
 
-  const [totals, sources, statuses, calls, outcomes, queue, appointments, attention, team] = await Promise.all([
+  const [totals, sources, statuses, calls, outcomes, queue, appointments, attention, team, pace, visits] = await Promise.all([
     db.query(
       `SELECT
          COUNT(*)::int AS total,
@@ -79,7 +76,7 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
       `SELECT COUNT(*)::int AS queued
        FROM call_queue q
        JOIN leads l ON l.id = q.lead_id AND l.tenant_id = q.tenant_id
-       WHERE q.tenant_id = $1 AND q.status IN ('queued', 'retry_scheduled')${visibility('l', 4, 5)}
+       WHERE q.tenant_id = $1 AND q.status IN ('queued', 'retry_scheduled')${scopeSql}
          AND $2::timestamptz IS NOT NULL AND $3::timestamptz IS NOT NULL`,
       params
     ),
@@ -90,7 +87,7 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
                             AND COALESCE(a.status, 'scheduled') NOT IN ('cancelled', 'completed'))::int AS upcoming_week
        FROM appointments a
        JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
-       WHERE a.tenant_id = $1${visibility('l', 4, 5)}`,
+       WHERE a.tenant_id = $1${scopeSql}`,
       params
     ).catch((err) => {
       console.warn('[dashboard] appointments skipped:', err.message);
@@ -123,6 +120,40 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
         params
       )
       : Promise.resolve({ rows: [] }),
+    db.query(
+      `WITH firsts AS (
+         SELECT l.created_at, MIN(c.created_at) AS first_call
+         FROM leads l
+         JOIN calls c ON c.lead_id = l.id AND c.tenant_id = l.tenant_id
+           AND LOWER(COALESCE(c.status, '')) <> 'failed'
+         WHERE ${leadWhere}
+         GROUP BY l.id, l.created_at
+       )
+       SELECT
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (first_call - created_at))) AS median_seconds,
+         COUNT(*) FILTER (WHERE first_call <= created_at + INTERVAL '5 minutes')::int AS within_5,
+         COUNT(*)::int AS contacted
+       FROM firsts`,
+      params
+    ).catch((err) => {
+      console.warn('[dashboard] pace skipped:', err.message);
+      return { rows: [{}] };
+    }),
+    db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE a.status = 'completed')::int AS completed,
+         COUNT(*) FILTER (WHERE a.status = 'no_show')::int AS no_show,
+         COUNT(*) FILTER (WHERE a.status IN ('scheduled', 'confirmed', 'rescheduled')
+           AND a.scheduled_at < NOW() - INTERVAL '30 minutes'
+           AND a.scheduled_at > NOW() - INTERVAL '7 days')::int AS needs_outcome
+       FROM appointments a
+       JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
+       WHERE a.tenant_id = $1${scopeSql}`,
+      params
+    ).catch((err) => {
+      console.warn('[dashboard] visits skipped:', err.message);
+      return { rows: [{}] };
+    }),
   ]);
 
   const row = totals.rows[0] || {};
@@ -163,6 +194,18 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
     sources: sources.rows,
     statuses: statuses.rows,
     team: team.rows,
+    pace: {
+      median_first_contact_seconds: pace.rows[0]?.median_seconds == null ? null : Math.round(Number(pace.rows[0].median_seconds)),
+      within_5_minutes: pace.rows[0]?.within_5 || 0,
+      contacted: pace.rows[0]?.contacted || 0,
+      show_up_rate: (() => {
+        const done = visits.rows[0]?.completed || 0;
+        const missed = visits.rows[0]?.no_show || 0;
+        const denom = done + missed;
+        return denom > 0 ? Math.round((done / denom) * 1000) / 10 : null;
+      })(),
+      visits_needing_outcome: visits.rows[0]?.needs_outcome || 0,
+    },
   });
 }));
 

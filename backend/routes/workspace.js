@@ -39,7 +39,7 @@ router.get('/workspace/me', asyncHandler(async (req, res) => {
 router.get('/workspace/setup', asyncHandler(async (req, res) => {
   const r = await db.query(
     `SELECT
-       (SELECT name IS NOT NULL AND industry IS NOT NULL FROM tenants WHERE id = $1) AS business,
+       (SELECT name IS NOT NULL AND (industry IS NOT NULL OR NULLIF(settings->>'business_type', '') IS NOT NULL) FROM tenants WHERE id = $1) AS business,
        (SELECT COUNT(*)::int FROM projects WHERE tenant_id = $1) AS projects,
        (SELECT COUNT(*)::int FROM kb_products WHERE tenant_id = $1) AS products,
        (SELECT COUNT(*)::int FROM user_profiles WHERE tenant_id = $1 AND is_active IS NOT FALSE) AS members,
@@ -52,11 +52,10 @@ router.get('/workspace/setup', asyncHandler(async (req, res) => {
   const steps = [
     { id: 'business', label: 'Business details', description: 'Company name and industry so the AI introduces your business correctly.', href: '/tenant', done: Boolean(c.business), required: true },
     { id: 'project', label: 'First project', description: 'A project tells the AI what it is selling and which properties to suggest.', href: '/projects', done: c.projects > 0, required: true },
-    { id: 'inventory', label: 'Project inventory', description: 'Add units or listings so calls can recommend real options.', href: '/projects', done: c.products > 0, required: false },
+    { id: 'inventory', label: 'Project inventory', description: 'Add units or listings so calls can recommend real options.', href: '/projects', done: c.products > 0, required: true },
     { id: 'team', label: 'Invite your team', description: 'Add sales executives so leads can be assigned and claimed.', href: '/team', done: c.members > 1, required: false },
     { id: 'calendar', label: 'Connect Google Calendar', description: 'Site visits booked by the AI land on your business calendar.', href: '/integrations#calendar', done: c.calendar > 0, required: false },
-    { id: 'sources', label: 'Connect a lead source', description: 'Meta Lead Ads, Google Ads, your website, or a webhook.', href: '/integrations#sources', done: c.sources > 0, required: false },
-    { id: 'leads', label: 'Add your first leads', description: 'Add one manually or import a CSV.', href: '/data', done: c.leads > 0, required: false },
+    { id: 'sources', label: 'A lead source or your first leads', description: 'Connect Meta, Google, a webhook, or add leads yourself.', href: '/data', done: c.sources > 0 || c.leads > 0, required: true },
   ];
   res.set('Cache-Control', 'private, no-store');
   return res.json({ steps, completed: steps.filter((s) => s.done).length, total: steps.length });

@@ -13,11 +13,11 @@ Branch: `master-build`.
 | P1.7 | done | Production API and CRM rebuilt on commit `72cf12c` (existing `main`, not `master-build`). `/health` is healthy, database connected, `x-vercel-id` contains `bom1`. Calling and demo calls are disabled. CRM login returns 200 from `bom1` and the client bundle names the Mumbai project only. Landing has no Supabase env vars. |
 | P2.1 | done | `ci.yml`. Nightly eval workflow not added. |
 | P2.2–P2.8, P2.10 | done in code | Breaker state is in-process, not the database. |
-| P2.9 | partial | Dockerfile and workflow exist. Cloud Run is not deployed. |
-| P2.11 | not done | Metrics are not posted into `call_analytics`. |
+| P2.9 | left out | The owner has no Google Cloud credit. The phone computer is not changed. |
+| P2.11 | not done | Call timing is not written into `call_analytics`. |
 | P3.1–P3.2 | partial | Composer, classifiers, offline bench. No live model runs. |
-| P3.3 | not done | Needs an API key and the three tune loops. |
-| P4.2–P4.7 | partial | Slot tools, visit confirm / no-show, show-up rate, reminders queued from the appointments table, outcome messages queued and not sent, new-enquiries campaign created off. Meta approval and a connected WhatsApp account are still required before anything is delivered. |
-| P5 visibility | partial | Conversion uses hierarchy SQL. Workspaces with no project managers keep the previous executive rule. |
-| P4–P11 | partial | Navigation rebuild, PWA, `/admin`, landing legal pages, and the live eval are still open. See `KNOWN_GAPS.md`. |
+| P3.3 | left out | A live tune loop would spend model credit. |
+| P4.2–P4.7 | partial | Slot tools, visit hours in Settings, show-up rate on Home, reminders queued and not sent. WhatsApp stays unsent until a template is approved. |
+| P5 visibility | partial | Home, conversion, and the lead list use hierarchy SQL. The org-chart editor is still the existing Team page. |
+| P7–P11 | partial | Home, Calls, and Site visits are renamed. Settings, leaderboard, search, installable app shell, `/admin`, and draft legal pages are in. Practice chat and the landing voice demo stay off. |
 | P12 | done as a status report | Checklist and runbook written. Product work above is incomplete. |

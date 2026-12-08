@@ -124,6 +124,13 @@ export interface DashboardOverview {
   sources: { source: string; count: number; interested: number; confirmed: number }[];
   statuses: { status: string; count: number }[];
   team: { name: string; profile_id: string | null; leads: number; interested: number; confirmed: number }[];
+  pace?: {
+    median_first_contact_seconds: number | null;
+    within_5_minutes: number;
+    contacted: number;
+    show_up_rate: number | null;
+    visits_needing_outcome: number;
+  };
 }
 
 export interface CallMetrics {
@@ -158,6 +165,13 @@ export interface DashboardOverview {
   sources: { source: string; count: number; interested: number; confirmed: number }[];
   statuses: { status: string; count: number }[];
   team: { name: string; profile_id: string | null; leads: number; interested: number; confirmed: number }[];
+  pace?: {
+    median_first_contact_seconds: number | null;
+    within_5_minutes: number;
+    contacted: number;
+    show_up_rate: number | null;
+    visits_needing_outcome: number;
+  };
 }
 
 /** Chart series returned with /api/stats (computed server-side) */

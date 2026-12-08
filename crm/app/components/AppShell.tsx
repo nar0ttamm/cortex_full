@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sidebar, titleForPath } from './Sidebar';
+import { AvailabilitySwitch, Sidebar, titleForPath } from './Sidebar';
+import { CommandPalette } from './CommandPalette';
 import { NotificationToast } from './NotificationToast';
 import { ProjectWizard } from './ProjectWizard';
 import { BrandMark } from './BrandMark';
@@ -75,11 +76,13 @@ export function AppShell({ children, title, actions }: Props) {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {canManage && (
+              <CommandPalette role={workspace?.role} />
+              <AvailabilitySwitch collapsed={false} compact />
+              {canManage && pathname.startsWith('/projects') && (
                 <button
                   onClick={() => setProjectWizardOpen(true)}
                   data-action="new-project"
-                  className="hidden items-center gap-1.5 rounded-full border border-[var(--accent)]/20 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white sm:flex"
+                  className="flex items-center gap-1.5 rounded-full border border-[var(--accent)]/20 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -93,7 +96,7 @@ export function AppShell({ children, title, actions }: Props) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto pb-16 lg:pb-0">
           {error && !workspace ? (
             <div className="mx-auto mt-10 max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center">
               <p className="text-sm font-semibold text-[var(--fg)]">We could not load your workspace</p>
@@ -109,6 +112,17 @@ export function AppShell({ children, title, actions }: Props) {
         </main>
       </div>
 
+      <nav aria-label="Mobile" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border)] bg-[var(--bg-elevated)] lg:hidden">
+        {[
+          { href: '/', label: 'Home' },
+          { href: '/leads', label: 'Leads' },
+          { href: '/appointments', label: 'Visits' },
+          { href: '/calls', label: 'Calls' },
+        ].map((item) => (
+          <Link key={item.href} href={item.href} className={`flex-1 py-3 text-center text-[11px] font-semibold ${pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)) ? 'text-[var(--accent)]' : 'text-[var(--fg-muted)]'}`}>{item.label}</Link>
+        ))}
+        <button type="button" onClick={() => setMobileOpen(true)} className="flex-1 py-3 text-center text-[11px] font-semibold text-[var(--fg-muted)]">More</button>
+      </nav>
       <NotificationToast />
       {canManage && (
         <ProjectWizard

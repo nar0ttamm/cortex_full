@@ -19,51 +19,33 @@ function Icon({ children }: { children: ReactNode }) {
 type NavItem = { href: string; label: string; icon: ReactNode; badge?: boolean; match?: string[] };
 type NavGroup = { label: string; items: NavItem[] };
 
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Overview',
-    items: [
-      { href: '/', label: 'Dashboard', icon: <Icon><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></Icon> },
-    ],
-  },
-  {
-    label: 'Sales',
-    items: [
-      { href: '/leads', label: 'Leads', badge: true, icon: <Icon><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></Icon> },
-      { href: '/data', label: 'Add & import', icon: <Icon><path d="M12 5v14M5 12h14" /></Icon> },
-      { href: '/projects', label: 'Projects', icon: <Icon><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></Icon> },
-      { href: '/campaigns', label: 'Campaigns', icon: <Icon><path d="M4 6h16M4 12h10M4 18h7" /></Icon> },
-    ],
-  },
-  {
-    label: 'Engagement',
-    items: [
-      { href: '/calls', label: 'AI calls', icon: <Icon><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></Icon> },
-      { href: '/agent', label: 'AI agent', icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> },
-      { href: '/knowledge', label: 'Knowledge', icon: <Icon><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></Icon> },
-      { href: '/communications', label: 'Messages', icon: <Icon><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></Icon> },
-      { href: '/appointments', label: 'Appointments', icon: <Icon><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon> },
-    ],
-  },
-  {
-    label: 'Connections',
-    items: [
-      { href: '/integrations', label: 'Integrations', icon: <Icon><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></Icon> },
-    ],
-  },
-  {
-    label: 'Workspace',
-    items: [
-      { href: '/team', label: 'Team', icon: <Icon><circle cx="9" cy="7" r="4" /><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0-3-3.85" /></Icon> },
-      { href: '/usage', label: 'Usage', icon: <Icon><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></Icon> },
-      { href: '/billing', label: 'Plan & billing', icon: <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></Icon> },
-    ],
-  },
-];
+const home: NavItem = { href: '/', label: 'Home', icon: <Icon><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></Icon> };
+const leads: NavItem = { href: '/leads', label: 'Leads', badge: true, icon: <Icon><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></Icon> };
+const addLeads: NavItem = { href: '/data', label: 'Add leads', icon: <Icon><path d="M12 5v14M5 12h14" /></Icon> };
+const projects: NavItem = { href: '/projects', label: 'Projects', icon: <Icon><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></Icon> };
+const campaigns: NavItem = { href: '/campaigns', label: 'Campaigns', icon: <Icon><path d="M4 6h16M4 12h10M4 18h7" /></Icon> };
+const calls: NavItem = { href: '/calls', label: 'Calls', icon: <Icon><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></Icon> };
+const agent: NavItem = { href: '/agent', label: 'AI agent', icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /></Icon> };
+const visits: NavItem = { href: '/appointments', label: 'Site visits', icon: <Icon><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon> };
+const settings: NavItem = { href: '/settings', label: 'Settings', match: ['/settings', '/tenant', '/integrations', '/team', '/usage', '/billing', '/knowledge'], icon: <Icon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></Icon> };
+
+export function navForRole(role: string | null | undefined): NavGroup[] {
+  if (role === 'executive') {
+    return [{ label: 'My day', items: [home, leads, visits, calls] }];
+  }
+  return [
+    { label: 'Overview', items: [home] },
+    { label: 'Sales', items: [leads, addLeads, campaigns, projects] },
+    { label: 'Engagement', items: [calls, visits, agent] },
+    { label: 'Workspace', items: [settings] },
+  ];
+}
+
+export const NAV_GROUPS: NavGroup[] = navForRole('admin');
 
 const API = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
-function AvailabilitySwitch({ collapsed }: { collapsed: boolean }) {
+export function AvailabilitySwitch({ collapsed, compact = false }: { collapsed: boolean; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -90,18 +72,25 @@ function AvailabilitySwitch({ collapsed }: { collapsed: boolean }) {
   };
 
   return (
-    <button type="button" onClick={() => void toggle()} disabled={busy} className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs ${on ? 'bg-[var(--teal-soft)] text-[var(--teal)]' : 'text-[var(--fg-muted)] hover:bg-[var(--bg-warm)]'}`} aria-pressed={on}>
+    <button type="button" onClick={() => void toggle()} disabled={busy} className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs ${compact ? '' : 'w-full'} ${on ? 'bg-[var(--teal-soft)] text-[var(--teal)]' : 'text-[var(--fg-muted)] hover:bg-[var(--bg-warm)]'}`} aria-pressed={on} aria-label={on ? 'Available for live transfers' : 'Off for live transfers'}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-[var(--teal)]' : 'bg-[var(--fg-muted)]'}`} />
-      {!collapsed && <span className="font-medium">{on ? 'Available for transfers' : 'Off for transfers'}</span>}
+      {!collapsed && <span className="font-medium">{on ? (compact ? 'Available for live transfers' : 'Available for transfers') : (compact ? 'Off for transfers' : 'Off for transfers')}</span>}
     </button>
   );
 }
 
 export function titleForPath(pathname: string): string | null {
-  if (pathname.startsWith('/tenant')) return 'Workspace settings';
-  for (const group of NAV_GROUPS) {
+  if (pathname.startsWith('/settings')) return 'Settings';
+  if (pathname.startsWith('/leaderboard')) return 'Leaderboard';
+  if (pathname.startsWith('/admin') || pathname.startsWith('/platform')) return 'Platform';
+  if (pathname.startsWith('/tenant')) return 'Workspace';
+  if (pathname.startsWith('/knowledge')) return 'Knowledge';
+  if (pathname.startsWith('/communications')) return 'Messages';
+  if (pathname.startsWith('/try-agent')) return 'Try the agent';
+  for (const group of navForRole('admin')) {
     for (const item of group.items) {
-      if (item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)) return item.label;
+      const matches = item.match || [item.href];
+      if (matches.some((href) => (href === '/' ? pathname === '/' : pathname.startsWith(href)))) return item.label;
     }
   }
   return null;
@@ -118,6 +107,8 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
   const { workspace } = useWorkspace();
   const { badge, markSeen } = useNotifications();
   const tenantName = workspace?.tenantName || '';
+  const groups = navForRole(workspace?.role);
+  const settingsHref = workspace?.role === 'executive' ? '/' : '/settings';
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -135,7 +126,8 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
     : 'CF';
 
   const renderItem = (item: NavItem) => {
-    const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+    const matches = item.match || [item.href];
+    const isActive = matches.some((href) => (href === '/' ? pathname === '/' : pathname.startsWith(href)));
     const showBadge = item.badge && badge > 0;
     return (
       <li key={item.href} className="group/item relative">
@@ -204,7 +196,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
       </div>
 
       <nav aria-label="Main" className={`flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-4 ${collapsed ? 'px-2' : 'px-3'}`}>
-        {NAV_GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.label}>
             <p className={`overflow-hidden whitespace-nowrap px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-muted)]/80 transition-all duration-300 ${collapsed ? 'h-0 pb-0 opacity-0' : 'h-5 pb-1.5 opacity-100'}`}>{group.label}</p>
             <ul className="space-y-0.5">{group.items.map(renderItem)}</ul>
@@ -213,10 +205,9 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
       </nav>
 
       <div className={`shrink-0 space-y-1 border-t border-[var(--border)] ${collapsed ? 'p-2' : 'p-3'}`}>
-        <AvailabilitySwitch collapsed={collapsed} />
         <div className="group/item relative">
           <Link
-            href="/tenant"
+            href={settingsHref}
             onClick={onClose}
             aria-current={pathname.startsWith('/tenant') ? 'page' : undefined}
             className={`flex items-center gap-2.5 rounded-xl transition-colors ${collapsed ? 'justify-center py-2' : 'px-2.5 py-2'} ${
@@ -228,7 +219,7 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-semibold text-[var(--fg)]">{tenantName || 'Your workspace'}</span>
                 <span className="block truncate text-[10px] text-[var(--fg-muted)]">
-                  <span className="capitalize">{workspace?.role || 'member'}</span> · Workspace settings
+                  <span className="capitalize">{workspace?.role || 'member'}</span> · {workspace?.role === 'executive' ? 'Your workspace' : 'Settings'}
                 </span>
               </span>
             )}

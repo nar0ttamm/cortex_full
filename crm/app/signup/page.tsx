@@ -277,7 +277,7 @@ function SignupForm() {
               ? 'Your workspace is ready as soon as you finish. No card is collected.'
               : plan === 'enterprise'
                 ? 'Your workspace starts on the 3-day trial while our team sets up Enterprise with you.'
-                : 'Your workspace starts on the 3-day trial. You will be taken to secure payment next; you can also pay later.'}
+                : 'Your workspace starts on the 7-day trial. You will be taken to secure payment next; you can also pay later.'}
           </p>
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={() => { setError(''); setStep(2); }} className="cf-btn-secondary flex-1">Back</button>
@@ -311,6 +311,14 @@ export default function SignupPage() {
         <div className="cf-card p-5 shadow-[var(--shadow-md)] sm:p-8">
           <Suspense fallback={null}><SignupForm /></Suspense>
         </div>
+        <p className="mt-4 text-center text-xs text-[var(--fg-muted)]">
+          <Link href="/legal/terms">Terms</Link>
+          {' · '}
+          <Link href="/legal/privacy">Privacy</Link>
+          {' · '}
+          <Link href="/legal/calling">Calling policy</Link>
+          {' · Draft pending legal review'}
+        </p>
       </div>
     </div>
   );

@@ -267,14 +267,20 @@ export default function DashboardPage() {
         ) : o ? (
           <div className={`space-y-6 transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
             <MetricGroup title="Pipeline" columns={5}>
-              <Metric label="Leads in" value={fmtNumber(o.leads.total)} hint={`${fmtNumber(o.leads.new)} still new`} href="/leads" />
+              <Metric label="New leads" value={fmtNumber(o.leads.total)} hint={`${fmtNumber(o.leads.new)} still new`} href="/leads" />
               <Metric label="Unassigned" value={fmtNumber(o.leads.unassigned)} hint={`${fmtNumber(o.leads.assigned)} assigned`} tone={o.leads.unassigned ? 'gold' : 'default'} href="/leads" />
               <Metric label="Interested or better" value={fmtNumber(o.leads.interested)} hint={fmtPct(o.leads.interested, o.leads.total) + ' of leads'} tone="teal" href="/leads?status=interested" />
               <Metric label="Confirmed" value={fmtNumber(o.leads.confirmed)} hint={`${o.leads.conversion_rate}% conversion`} tone="accent" href="/leads?status=confirmed" />
-              <Metric label="Appointments" value={fmtNumber(o.appointments)} hint={`${fmtNumber(o.appointments_upcoming_week)} in the next 7 days`} href="/appointments" />
+              <Metric label="Site visits" value={fmtNumber(o.appointments)} hint={`${fmtNumber(o.appointments_upcoming_week)} in the next 7 days`} href="/appointments" />
             </MetricGroup>
 
-            <MetricGroup title="AI calling" columns={5}>
+            <MetricGroup title="Follow-through" columns={3}>
+              <Metric label="Time to first contact" value={o.pace?.median_first_contact_seconds == null ? '—' : fmtSeconds(o.pace.median_first_contact_seconds)} hint={o.pace ? `${o.pace.within_5_minutes} of ${o.pace.contacted} within 5 minutes` : 'No contacted leads in this period'} />
+              <Metric label="Show-up rate" value={o.pace?.show_up_rate == null ? '—' : `${o.pace.show_up_rate}%`} hint="Completed visits divided by completed plus no-shows" href="/appointments" />
+              <Metric label="Visits needing an outcome" value={fmtNumber(o.pace?.visits_needing_outcome || 0)} hint="Started more than 30 minutes ago" tone={o.pace?.visits_needing_outcome ? 'gold' : 'default'} href="/appointments" />
+            </MetricGroup>
+
+            <MetricGroup title="Calls" columns={5}>
               <Metric label="Calls attempted" value={fmtNumber(o.calls.attempted)} hint="Dials the voice service accepted" href="/calls" />
               <Metric label="Connected" value={fmtNumber(o.calls.connected)} hint={fmtPct(o.calls.connected, o.calls.attempted) + ' pickup'} tone="teal" href="/calls" />
               <Metric label="Completed" value={fmtNumber(o.calls.completed)} hint={`Avg talk ${fmtSeconds(o.calls.avg_duration_seconds)}`} href="/calls" />
@@ -402,7 +408,7 @@ export default function DashboardPage() {
 
             <div className="grid gap-6 lg:grid-cols-5">
               {canManage && (
-                <Section title="Team performance" description="Leads created in this period, by owner." className="lg:col-span-3">
+                <Section title="Team performance" description="Leads created in this period, by owner." className="lg:col-span-3" actions={<Link href="/leaderboard" className="text-xs font-semibold text-[var(--accent)]">Leaderboard</Link>}>
                   {o.team.length === 0 ? (
                     <p className="py-6 text-center text-sm text-[var(--fg-muted)]">No leads in this period.</p>
                   ) : (

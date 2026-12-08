@@ -221,7 +221,7 @@ export default function AppointmentsPage() {
     <AppShell>
       <Page>
         <PageHeader
-          title="Appointments"
+          title="Site visits"
           description="Site visits and meetings booked by the AI or your team."
           actions={
             <>

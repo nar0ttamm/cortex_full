@@ -34,10 +34,13 @@ router.patch('/tenant/:tenantId', asyncHandler(async (req, res) => {
   const merged = { ...(existing.rows[0].settings || {}), ...(settings || {}) };
   const newName = name || existing.rows[0].name;
 
+  const industry = typeof merged.business_type === 'string' ? merged.business_type.trim() : '';
   const result = await db.query(
-    `UPDATE tenants SET name = $1, settings = $2 WHERE id = $3
-     RETURNING id, name, slug, status, settings`,
-    [newName, JSON.stringify(merged), tenantId]
+    `UPDATE tenants SET name = $1, settings = $2,
+       industry = CASE WHEN $4 <> '' THEN $4 ELSE industry END
+     WHERE id = $3
+     RETURNING id, name, slug, status, settings, industry`,
+    [newName, JSON.stringify(merged), tenantId, industry]
   );
   res.json({ tenant: result.rows[0] });
 }));

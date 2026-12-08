@@ -6,7 +6,7 @@ const { VALID_STATUSES, STATUS_TRANSITIONS, getLeadById, getLeadByPhone, mergeLe
 const { sendLeadEntryNotifications, getAdminContact } = require('../services/notificationService');
 const { enqueueCall } = require('../services/callQueueService');
 const { resolveProject } = require('../services/projectResolver');
-const { seesAllLeads, canViewLead, visibilitySql, hierarchyVisibilitySql } = require('../services/leadAccess');
+const { seesAllLeads, canViewLead, hierarchyVisibilitySql } = require('../services/leadAccess');
 const { isAllowedLeadStatus } = require('../services/leadStatuses');
 const { parseCsv, leadFromCsvRow } = require('../services/csvParse');
 const { buildTimeline } = require('../services/leadTimeline');
@@ -140,8 +140,9 @@ router.get('/leads/:tenantId', asyncHandler(async (req, res) => {
     params.push(status);
   }
 
-  if (!seesAllLeads(req.role)) {
-    query += ` AND (l.assigned_to IS NULL OR l.assigned_to = (SELECT id FROM user_profiles WHERE user_id = $${params.length + 1} AND tenant_id = l.tenant_id LIMIT 1))`;
+  const vis = hierarchyVisibilitySql('l', req.role, params.length + 1);
+  if (vis.sql) {
+    query += vis.sql;
     params.push(req.userId);
   }
 
