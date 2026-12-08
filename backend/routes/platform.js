@@ -8,6 +8,10 @@ const { requirePlatformAdmin } = require('../middleware/access');
 const { getPlatformSettings, setPlatformSetting } = require('../services/platformSettings');
 const { audit } = require('../services/audit');
 const breakerStore = require('../services/breakerStore');
+const { resetBreaker } = require('../services/circuitBreaker');
+
+const PLANS = new Set(['starter', 'growth', 'enterprise']);
+const TENANT_STATUSES = new Set(['active', 'paused', 'suspended']);
 
 const router = Router();
 
@@ -29,6 +33,7 @@ router.get('/platform/overview', asyncHandler(async (_req, res) => {
               (SELECT COUNT(*)::int FROM user_profiles up WHERE up.tenant_id = t.id AND up.is_active IS DISTINCT FROM false) AS users,
               (SELECT COUNT(*)::int FROM leads l WHERE l.tenant_id = t.id) AS leads,
               (SELECT COUNT(*)::int FROM calls c WHERE c.tenant_id = t.id) AS calls,
+              (SELECT COUNT(*)::int FROM calls c WHERE c.tenant_id = t.id AND c.status = 'failed') AS failed_calls,
               GREATEST(
                 t.created_at,
                 (SELECT MAX(c.created_at) FROM calls c WHERE c.tenant_id = t.id),
@@ -72,6 +77,7 @@ router.get('/platform/overview', asyncHandler(async (_req, res) => {
       users: row.users || 0,
       leads: row.leads || 0,
       calls: row.calls || 0,
+      failed_calls: row.failed_calls || 0,
       last_active: row.last_active,
     })),
     demo: {
@@ -114,6 +120,52 @@ router.post('/platform/emergency-stop', asyncHandler(async (req, res) => {
   res.json({ settings });
 }));
 
+router.post('/platform/breaker/reset', asyncHandler(async (req, res) => {
+  breakerStore.set(resetBreaker());
+  await audit({ action: 'platform_breaker_reset', entityType: 'platform', metadata: { actor: req.platformActor } });
+  res.json({ breaker: { open: false } });
+}));
+
+router.patch('/platform/tenants/:tenantId', asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const sets = [];
+  const params = [req.params.tenantId];
+  if (body.plan != null) {
+    if (!PLANS.has(body.plan)) return res.status(400).json({ error: 'plan must be starter, growth, or enterprise' });
+    params.push(body.plan);
+    sets.push(`plan = $${params.length}`);
+  }
+  if (body.status != null) {
+    if (!TENANT_STATUSES.has(body.status)) return res.status(400).json({ error: 'status must be active, paused, or suspended' });
+    params.push(body.status);
+    sets.push(`status = $${params.length}`);
+  }
+  if (body.trial_ends_at !== undefined) {
+    if (body.trial_ends_at === null || body.trial_ends_at === '') {
+      sets.push('trial_ends_at = NULL');
+    } else {
+      const until = new Date(body.trial_ends_at);
+      if (Number.isNaN(until.getTime())) return res.status(400).json({ error: 'trial_ends_at must be a date' });
+      params.push(until.toISOString());
+      sets.push(`trial_ends_at = $${params.length}`);
+    }
+  }
+  if (!sets.length) return res.status(400).json({ error: 'Nothing to update' });
+  const r = await db.query(
+    `UPDATE tenants SET ${sets.join(', ')} WHERE id = $1 RETURNING id, name, plan, status, trial_ends_at`,
+    params
+  );
+  if (!r.rows[0]) return res.status(404).json({ error: 'Tenant not found' });
+  await audit({
+    tenantId: req.params.tenantId,
+    action: 'platform_tenant_updated',
+    entityType: 'tenant',
+    entityId: req.params.tenantId,
+    metadata: { actor: req.platformActor, plan: body.plan, status: body.status },
+  });
+  res.json(r.rows[0]);
+}));
+
 router.post('/platform/tenants/:tenantId/comp', asyncHandler(async (req, res) => {
   const until = req.body?.until ? new Date(req.body.until) : null;
   if (!until || Number.isNaN(until.getTime())) return res.status(400).json({ error: 'until must be an ISO date' });
@@ -124,6 +176,23 @@ router.post('/platform/tenants/:tenantId/comp', asyncHandler(async (req, res) =>
   if (!r.rows[0]) return res.status(404).json({ error: 'Tenant not found' });
   await audit({ tenantId: req.params.tenantId, action: 'comp_granted', entityType: 'tenant', entityId: req.params.tenantId, metadata: { until: until.toISOString(), actor: req.platformActor } });
   res.json({ id: r.rows[0].id, comp_until: until.toISOString() });
+}));
+
+router.get('/platform/activity', asyncHandler(async (_req, res) => {
+  const r = await db.query(
+    `SELECT action_type, entity_type, created_at
+     FROM activity_logs
+     WHERE action_type LIKE 'platform%' OR action_type = 'comp_granted'
+     ORDER BY created_at DESC
+     LIMIT 40`
+  ).catch(() => ({ rows: [] }));
+  res.json({
+    events: r.rows.map((row) => ({
+      action: row.action_type,
+      entity: row.entity_type,
+      at: row.created_at,
+    })),
+  });
 }));
 
 module.exports = router;
