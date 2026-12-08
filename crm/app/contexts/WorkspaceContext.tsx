@@ -14,6 +14,7 @@ export type Workspace = {
   plan: string | null;
   trialEndsAt: string | null;
   needsOnboarding: boolean;
+  mustChangePassword: boolean;
   isPlatformAdmin: boolean;
 };
 
@@ -61,6 +62,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         plan: d.plan ?? null,
         trialEndsAt: d.trialEndsAt ?? null,
         needsOnboarding: Boolean(d.needsOnboarding),
+        mustChangePassword: Boolean(d.mustChangePassword),
         isPlatformAdmin: Boolean(d.isPlatformAdmin),
       });
     } catch {

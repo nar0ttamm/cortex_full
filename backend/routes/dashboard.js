@@ -213,6 +213,8 @@ router.get('/analytics/dashboard', asyncHandler(async (req, res) => {
 }));
 
 /** Compact home summary: parallel widgets with per-query timeout (P6.2). */
+const summaryCache = new Map();
+
 router.get('/dashboard/summary', asyncHandler(async (req, res) => {
   const range = parseDashboardRange(req.query.from, req.query.to);
   if (!range.ok) return res.status(400).json({ error: range.error });
@@ -223,6 +225,9 @@ router.get('/dashboard/summary', asyncHandler(async (req, res) => {
   const params = scopeSql
     ? [tenantId, range.start.toISOString(), range.endExclusive.toISOString(), req.userId || null]
     : [tenantId, range.start.toISOString(), range.endExclusive.toISOString()];
+  const cacheKey = [tenantId, req.role || '', req.userId || '', range.start.toISOString(), range.endExclusive.toISOString()].join('|');
+  const hit = summaryCache.get(cacheKey);
+  if (hit && hit.until > Date.now()) return res.json(hit.body);
   const leadWhere = `l.tenant_id = $1 AND l.created_at >= $2 AND l.created_at < $3${scopeSql}`;
   const callWhere = `c.tenant_id = $1 AND c.created_at >= $2 AND c.created_at < $3${scopeSql}`;
 
@@ -284,7 +289,7 @@ router.get('/dashboard/summary', asyncHandler(async (req, res) => {
   const done = visitRow.completed || 0;
   const missed = visitRow.no_show || 0;
 
-  res.json({
+  const body = {
     cache_hint_seconds: 45,
     widgets: {
       leads: totals.error ? { error: totals.error } : { total: totalRow.total || 0, new_leads: totalRow.new_leads || 0, confirmed: totalRow.confirmed || 0 },
@@ -300,7 +305,10 @@ router.get('/dashboard/summary', asyncHandler(async (req, res) => {
       },
     },
     visibility: seesAll ? 'workspace' : 'scoped',
-  });
+  };
+  if (summaryCache.size > 200) summaryCache.clear();
+  summaryCache.set(cacheKey, { until: Date.now() + 45000, body });
+  res.json(body);
 }));
 
 module.exports = router;

@@ -16,6 +16,22 @@ const { getEntitlements, requireActive, requireRoom, EntitlementError, sendEntit
 
 const router = Router();
 
+router.post('/auth/lookup', asyncHandler(async (req, res) => {
+  const login = String(req.body?.login || '').trim();
+  if (!login || login.length > 80) return res.status(400).json({ error: 'Check the email or username and try again.' });
+  if (login.includes('@')) return res.json({ email: login.toLowerCase() });
+  const found = await db.query(
+    `SELECT au.email
+     FROM user_profiles up
+     JOIN auth.users au ON au.id = up.user_id
+     WHERE lower(up.username) = lower($1)
+     LIMIT 1`,
+    [login]
+  ).catch(() => ({ rows: [] }));
+  if (!found.rows[0]?.email) return res.status(404).json({ error: 'Check the email or username and try again.' });
+  res.json({ email: found.rows[0].email });
+}));
+
 // GET /v1/users?tenantId=...
 router.get('/users', asyncHandler(async (req, res) => {
   const { tenantId } = req.query;

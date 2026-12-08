@@ -132,6 +132,7 @@ router.get('/leads/:tenantId', asyncHandler(async (req, res) => {
   }
   const { status } = req.query;
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 2000, 1), 5000);
+  const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
 
   let query = `${LEAD_SELECT} WHERE l.tenant_id = $1`;
   const params = [tenantId];
@@ -147,11 +148,19 @@ router.get('/leads/:tenantId', asyncHandler(async (req, res) => {
     params.push(req.userId);
   }
 
-  query += ' ORDER BY l.created_at DESC LIMIT $' + (params.length + 1);
+  if (cursor.includes('|')) {
+    const [ts, id] = cursor.split('|');
+    query += ` AND (l.created_at, l.id) < ($${params.length + 1}::timestamptz, $${params.length + 2}::uuid)`;
+    params.push(ts, id);
+  }
+
+  query += ` ORDER BY l.created_at DESC, l.id DESC LIMIT $${params.length + 1}`;
   params.push(limit);
 
   const result = await db.query(query, params);
-  return res.json({ leads: result.rows, count: result.rows.length });
+  const last = result.rows[result.rows.length - 1];
+  const nextCursor = result.rows.length === limit && last ? `${last.created_at}|${last.id}` : null;
+  return res.json({ leads: result.rows, count: result.rows.length, next_cursor: nextCursor });
 }));
 
 router.get('/leads/:tenantId/duplicates', asyncHandler(async (req, res) => {

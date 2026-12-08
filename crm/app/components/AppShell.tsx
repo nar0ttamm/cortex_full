@@ -63,6 +63,11 @@ export function AppShell({ children, title, actions }: Props) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden pb-14 lg:pb-0">
         <AnnouncementBanner />
+        {workspace?.mustChangePassword && (
+          <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">
+            <Link href="/reset-password" className="font-semibold underline">Change your temporary password</Link> before you keep working.
+          </div>
+        )}
         <header className="flex h-16 shrink-0 items-stretch border-b border-[var(--border)] bg-[var(--bg-elevated)]/90 shadow-[var(--shadow-sm)] backdrop-blur-xl">
           <div className="flex lg:hidden"><BrandMark flush /></div>
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 lg:px-5">

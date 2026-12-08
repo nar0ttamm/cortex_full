@@ -23,6 +23,36 @@ const LINKS = [
   { href: '#', label: 'Restart walkthrough', detail: 'Show the first-time tour again.', roles: ['admin', 'manager', 'executive'], action: 'walkthrough' as const },
 ];
 
+function QuietHours() {
+  const [hours, setHours] = useState({ enabled: false, start: '22:00', end: '08:00' });
+  const [saved, setSaved] = useState(false);
+  const save = async () => {
+    const headers = await getBackendAuthHeaders();
+    const res = await fetch(`${API}/v1/workspace/quiet-hours`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(hours),
+    });
+    if (res.ok) setSaved(true);
+  };
+  return (
+    <form className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <h2 className="text-sm font-semibold">Quiet hours</h2>
+      <p className="mt-1 text-sm text-[var(--fg-muted)]">In-app alerts wait until this window ends. Nothing is sent by WhatsApp or email.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={hours.enabled} onChange={(e) => { setSaved(false); setHours({ ...hours, enabled: e.target.checked }); }} />
+        Pause in-app alerts
+      </label>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <input type="time" className="rounded-xl border border-[var(--border)] px-3 py-2" value={hours.start} onChange={(e) => setHours({ ...hours, start: e.target.value })} />
+        <input type="time" className="rounded-xl border border-[var(--border)] px-3 py-2" value={hours.end} onChange={(e) => setHours({ ...hours, end: e.target.value })} />
+        <button type="submit" className="rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white">Save</button>
+      </div>
+      {saved && <div className="mt-3"><Notice tone="success">Quiet hours saved.</Notice></div>}
+    </form>
+  );
+}
+
 export default function SettingsPage() {
   const { workspace, ready } = useWorkspace();
   const role = workspace?.role || null;
@@ -109,6 +139,7 @@ export default function SettingsPage() {
             )
           ))}
         </div>
+        <QuietHours />
         {role !== 'executive' && (
           <form id="visit-hours" className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4" onSubmit={(event) => { event.preventDefault(); void saveHours(); }}>
             <h2 className="text-sm font-semibold text-[var(--fg)]">Site visit hours</h2>

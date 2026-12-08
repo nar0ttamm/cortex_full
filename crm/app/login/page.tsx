@@ -28,7 +28,23 @@ function LoginForm() {
     setError(null);
     try {
       const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      let loginEmail = email.trim();
+      if (!loginEmail.includes('@')) {
+        const api = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+        const lookup = await fetch(`${api}/v1/auth/lookup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: loginEmail }),
+        });
+        const found = await lookup.json().catch(() => ({}));
+        if (!lookup.ok || !found.email) {
+          setError('Check the email or username and try again.');
+          setLoading(false);
+          return;
+        }
+        loginEmail = found.email;
+      }
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
       if (signInError) {
         const raw = signInError.message || '';
         setError(
@@ -82,17 +98,17 @@ function LoginForm() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">
-                Email
+                Email or username
               </label>
               <input
                 id="login-email"
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="cf-input"
                 placeholder="you@company.com"
                 required
-                autoComplete="email"
+                autoComplete="username"
               />
             </div>
             <div>

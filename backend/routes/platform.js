@@ -21,7 +21,7 @@ router.get('/platform/overview', asyncHandler(async (_req, res) => {
   const settings = await getPlatformSettings({ fresh: true });
   const breaker = breakerStore.get() || {};
 
-  const [queueR, tenantsR, demoR] = await Promise.all([
+  const [queueR, tenantsR, demoR, sizeR, liveR] = await Promise.all([
     db.query(
       `SELECT COUNT(*)::int AS size,
               EXTRACT(EPOCH FROM (NOW() - MIN(created_at)))::int AS oldest_wait_seconds
@@ -51,6 +51,10 @@ router.get('/platform/overview', asyncHandler(async (_req, res) => {
        WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata')
          AT TIME ZONE 'Asia/Kolkata'`
     ).catch(() => ({ rows: [{ requests_today: 0, calls_triggered_today: 0 }] })),
+    db.query(`SELECT pg_database_size(current_database())::bigint AS bytes`).catch(() => ({ rows: [{ bytes: null }] })),
+    db.query(
+      `SELECT COUNT(*)::int AS n FROM calls WHERE status IN ('initiating','ringing','in_progress')`
+    ).catch(() => ({ rows: [{ n: 0 }] })),
   ]);
 
   res.json({
@@ -83,6 +87,11 @@ router.get('/platform/overview', asyncHandler(async (_req, res) => {
     demo: {
       requests_today: demoR.rows[0]?.requests_today || 0,
       calls_triggered_today: demoR.rows[0]?.calls_triggered_today || 0,
+    },
+    system: {
+      database_bytes: sizeR.rows[0]?.bytes == null ? null : Number(sizeR.rows[0].bytes),
+      active_calls: liveR.rows[0]?.n || 0,
+      cost_snapshot: settings.usage_rates || {},
     },
     settings,
   });

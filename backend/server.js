@@ -62,6 +62,11 @@ app.get('/v1/me', (req, res) => {
   });
 });
 
+app.use('/v1/auth/lookup', rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  keyFn: (req) => `lookup:${clientIp(req)}`,
+}));
 app.use('/v1/demo/request', rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,

@@ -25,6 +25,7 @@ type Overview = {
   breaker?: { open?: boolean };
   tenants?: Tenant[];
   demo?: { requests_today: number; calls_triggered_today: number };
+  system?: { database_bytes?: number | null; active_calls?: number; cost_snapshot?: Record<string, number> };
   settings?: Record<string, { active?: boolean; start?: string; end?: string }>;
 };
 
@@ -187,6 +188,8 @@ export default function OperatorHome() {
                 ["Workspaces", String(data.tenants?.length ?? 0)],
                 ["Demo requests today", String(data.demo?.requests_today ?? 0)],
                 ["Demo dials today", String(data.demo?.calls_triggered_today ?? 0)],
+                ["Active calls", String(data.system?.active_calls ?? 0)],
+                ["Database", data.system?.database_bytes ? `${Math.round(data.system.database_bytes / 1024 / 1024)} MB` : "—"],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">{label}</p>

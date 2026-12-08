@@ -16,7 +16,7 @@ const router = Router();
 
 router.get('/workspace/me', asyncHandler(async (req, res) => {
   const [profile, tenant] = await Promise.all([
-    db.query(`SELECT id, role, full_name, is_active FROM user_profiles WHERE user_id = $1`, [req.userId]),
+    db.query(`SELECT id, role, full_name, is_active, must_change_password, quiet_hours FROM user_profiles WHERE user_id = $1`, [req.userId]),
     db.query(`SELECT id, name, plan, trial_ends_at FROM tenants WHERE id = $1`, [req.tenantId]),
   ]);
   const p = profile.rows[0];
@@ -34,6 +34,8 @@ router.get('/workspace/me', asyncHandler(async (req, res) => {
     plan: t?.plan || null,
     trialEndsAt: t?.trial_ends_at || null,
     needsOnboarding: !hasWorkspace,
+    mustChangePassword: Boolean(p?.must_change_password),
+    quietHours: p?.quiet_hours || null,
     isPlatformAdmin: isPlatformAdmin(req),
   });
 }));
@@ -116,6 +118,20 @@ router.post('/support/reports', asyncHandler(async (req, res) => {
     ]
   );
   return res.status(201).json({ report: r.rows[0] });
+}));
+
+router.put('/workspace/quiet-hours', asyncHandler(async (req, res) => {
+  const enabled = Boolean(req.body?.enabled);
+  const start = String(req.body?.start || '22:00');
+  const end = String(req.body?.end || '08:00');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
+    return res.status(400).json({ error: 'Use HH:MM for quiet hours' });
+  }
+  await db.query(
+    `UPDATE user_profiles SET quiet_hours = $2::jsonb WHERE user_id = $1`,
+    [req.userId, JSON.stringify({ enabled, start, end })]
+  );
+  res.json({ quiet_hours: { enabled, start, end } });
 }));
 
 router.get('/workspace/announcement', asyncHandler(async (_req, res) => {

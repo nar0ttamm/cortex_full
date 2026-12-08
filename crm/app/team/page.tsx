@@ -92,7 +92,7 @@ export default function TeamPage() {
   const [tenantId, setTenantId] = useState('');
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [showCreateTeam, setShowCreateTeam] = useState(false);
-  const [activeTab, setActiveTab] = useState<'people' | 'teams'>('teams');
+  const [activeTab, setActiveTab] = useState<'people' | 'teams' | 'chart'>('teams');
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [detail, setDetail] = useState<TeamDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -244,6 +244,7 @@ export default function TeamPage() {
           {([
             { id: 'teams', label: `Teams (${teams.length})` },
             { id: 'people', label: `People (${users.length})` },
+            { id: 'chart', label: 'Org chart' },
           ] as const).map((tab) => (
             <button
               key={tab.id}
@@ -262,6 +263,23 @@ export default function TeamPage() {
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : activeTab === 'chart' ? (
+          <div className="grid gap-4 md:grid-cols-3">
+            {(['admin', 'manager', 'executive'] as const).map((role) => (
+              <section key={role} className="cf-card p-4">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--fg-muted)]">{role}</p>
+                <ul className="mt-3 space-y-2">
+                  {users.filter((u) => u.role === role).map((u) => (
+                    <li key={u.id} className="rounded-xl border border-[var(--border)] px-3 py-2">
+                      <p className="font-semibold text-sm">{u.full_name || u.email}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">{u.is_active ? 'Active' : 'Inactive'}</p>
+                    </li>
+                  ))}
+                  {users.filter((u) => u.role === role).length === 0 && <li className="text-sm text-[var(--fg-muted)]">None</li>}
+                </ul>
+              </section>
+            ))}
           </div>
         ) : activeTab === 'teams' ? (
           teams.length === 0 ? (
